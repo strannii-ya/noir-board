@@ -11,7 +11,8 @@ Turn an Obsidian Canvas into a pixel art detective board. Your cards stay where 
 1. Enable the **Canvas** core plugin and **Noir Board** on desktop.
 2. Open a canvas. Select the **ceiling lamp** in the Canvas controls to switch this board between Noir Board and the standard view.
 3. Select the **light bulb** to turn the light off or back on across the vault. The fixture stays in place. The paper and photos dim with the room. Select a card for full brightness. Your brightness setting is remembered.
-4. Drag a card to move its threads. Select a card to straighten it or double-click to edit as usual.
+4. Select the **palette** to choose a theme just for the current canvas. Pick **Amber** on one canvas and **Monochrome** on another. Both choices survive a restart and follow renames made in Obsidian.
+5. Drag a card to move its threads. Select a card to straighten it or double-click to edit as usual.
 
 To try the sample, copy the whole [Noir Board - Case 17](./demo/Noir%20Board%20-%20Case%2017) folder into the root of your vault, keeping its name. Open **Case 17.canvas** and zoom to fit. The two illustrations are local files in that folder.
 
@@ -19,17 +20,17 @@ To try the sample, copy the whole [Noir Board - Case 17](./demo/Noir%20Board%20-
 
 Open **Settings → Noir Board**. The controls are available in English and Russian.
 
-- **Board theme** changes all styled canvases. Amber uses warm light and faded paper. Midnight has blue glass and cool ink. Monochrome leaves red pins and thread against silver paper.
-- **Lamp light** and **Lamp brightness** adjust lighting independently of the theme.
+- **Default board theme** applies wherever the palette is set to **Use vault default**. An explicit theme stays fixed even if it matches the current default. Amber uses warm light and faded paper. Midnight has blue glass and cool ink. Monochrome leaves red pins and thread against silver paper.
+- **Lamp light** and **Lamp brightness** adjust lighting across this vault. Paper tilt, dust and smoke also apply to all styled canvases.
 - **Pixel smoke** adds a soft plume shortly after opening a board and roughly every 2 minutes and 20 seconds after that. **Dust motes** drift independently. With reduced motion enabled in your system, the smoke disappears and dust stays still.
 - **Tilt the paper** controls rotation. Card styles stay consistent between sessions. Changing the theme leaves the paper mix intact.
-- **Style all canvases** sets the default for this vault. Turn it off to opt in on individual boards. **Reset** clears all per-canvas overrides and shuffles, keeping your global preferences.
+- **Style all canvases** sets the default for this vault. Turn it off to opt in on individual boards. **Reset individual themes** returns all canvases to the vault default while preserving each board's paper mix and on/off choice. **Reset** under **All per-canvas settings** also clears shuffles and on/off overrides.
 
 | Midnight | Monochrome |
 | --- | --- |
 | ![Night-blue board with pale cyan light](./docs/midnight.jpg) | ![Silver board with red pins and threads](./docs/monochrome.jpg) |
 
-With a canvas active, open the command palette and search for **Noir Board**. You can toggle the detective board for this canvas, shuffle its paper styles, switch to the next board theme or toggle the lamp. The last three commands require a styled canvas.
+With a canvas active, open the command palette and search for **Noir Board**. You can toggle the detective board for this canvas, shuffle its paper styles, choose or cycle the theme for this canvas, or toggle the lamp. Only the appearance toggle is available when styling is off.
 
 ## Manual installation
 

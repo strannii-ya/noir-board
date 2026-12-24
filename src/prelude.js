@@ -5,6 +5,7 @@ const {
   PluginSettingTab,
   setIcon,
   Notice,
+  Menu,
   FileView,
   getLanguage,
 } = require("obsidian");

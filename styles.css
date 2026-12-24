@@ -56,14 +56,7 @@
   filter: drop-shadow(0 -5px 12px #100f17b3);
 }
 .nb-on .nb-lamp.nb-clear,
-.nb-on:has(
-    .canvas-node.is-editing,
-    .canvas-node.is-focused,
-    .canvas-node:focus-within,
-    .canvas-path-label.is-editing,
-    .canvas-group-label[contenteditable="true"]
-  )
-  .nb-lamp {
+.nb-on .nb-lamp.nb-editing {
   opacity: 0.07;
 }
 .nb-on .nb-foreground {
@@ -321,38 +314,8 @@
 .nb-on
   .canvas-node[data-nb-paper="news"]:not(.is-editing, .is-selected, .is-focused)
   > .canvas-node-container {
-  clip-path: polygon(
-    0 1%,
-    12% 0,
-    23% 1%,
-    25% 0,
-    67% 0,
-    68% 1%,
-    82% 0,
-    100% 1%,
-    99.5% 29%,
-    100% 31%,
-    100% 79%,
-    99.4% 80%,
-    100% 99.3%,
-    95% 100%,
-    90% 99%,
-    88% 100%,
-    70% 99%,
-    69% 100%,
-    44% 99.2%,
-    41% 100%,
-    38% 99%,
-    27% 100%,
-    22% 99%,
-    16% 100%,
-    2% 99.5%,
-    0 100%,
-    0.4% 78%,
-    0 74%,
-    0.6% 52%,
-    0 50%
-  );
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpolygon points='0,1 12,0 23,1 25,0 67,0 68,1 82,0 100,1 99.5,29 100,31 100,79 99.4,80 100,99.3 95,100 90,99 88,100 70,99 69,100 44,99.2 41,100 38,99 27,100 22,99 16,100 2,99.5 0,100 0.4,78 0,74 0.6,52 0,50'/%3E%3C/svg%3E");
+  mask-size: 100% 100%;
 }
 .nb-on
   .canvas-node[data-nb-paper="news"]:not(
@@ -421,7 +384,7 @@
     #fff5bcbd 61%,
     #e6b9609e 100%
   );
-  clip-path: polygon(0 100%, 100% 0, 100% 100%);
+  mask-image: linear-gradient(135deg, transparent 49%, #000 50%);
   pointer-events: none;
 }
 .nb-on
@@ -467,20 +430,8 @@
   rotate: var(--nb-tape-tilt);
   background: var(--nb-paper), linear-gradient(#ffe49fbf, #d2ac70bd);
   border-block: 1px solid #f3d9a782;
-  clip-path: polygon(
-    0 0,
-    100% 0,
-    98% 20%,
-    100% 30%,
-    98% 43%,
-    100% 68%,
-    98% 80%,
-    100% 100%,
-    0 100%,
-    2% 72%,
-    0 52%,
-    2% 26%
-  );
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpolygon points='0,0 100,0 98,20 100,30 98,43 100,68 98,80 100,100 0,100 2,72 0,52 2,26'/%3E%3C/svg%3E");
+  mask-size: 100% 100%;
 }
 .nb-on .canvas-node[data-nb-tiny="yes"]:not(.is-editing)::after {
   scale: 0.68;
@@ -506,11 +457,13 @@
 .nb-on .canvas-node-group.is-selected > .canvas-node-container {
   box-shadow: 0 0 0 3px #ffd78c;
 }
-.nb-on .canvas-node-group .canvas-group-label:not([contenteditable="true"]) {
+.canvas-wrapper.nb-on
+  .canvas-node.canvas-node-group
+  .canvas-group-label:not([contenteditable="true"]) {
   font-family: var(--nb-type);
   font-weight: bold;
   font-size: 1.12em;
-  color: var(--nb-group-ink, #321a12) !important;
+  color: var(--nb-group-ink, #321a12);
   background: var(--nb-group-tag, #deb872);
   box-shadow: 2px 3px 0 #1a090d85;
   border-radius: 1px;

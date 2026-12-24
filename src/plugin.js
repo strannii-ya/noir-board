@@ -12,10 +12,13 @@ const strings = {
     all: "Style all canvases",
     allHint:
       "Use the lamp button to override this setting for the current canvas.",
-    theme: "Board theme",
-    themeHint: "Change the palette for every styled canvas in this vault.",
+    theme: "Default board theme",
+    themeHint:
+      "Use the palette button on a canvas to choose a different theme for it.",
+    chooseTheme: "Choose a theme for this canvas",
+    inherit: "Use vault default",
     themes: { amber: "Amber", midnight: "Midnight", monochrome: "Monochrome" },
-    cycle: "Switch to the next board theme",
+    cycle: "Switch to the next theme for this canvas",
     lamp: "Lamp light",
     lampHint:
       "Turn off the light on all boards. The hanging shade stays in place.",
@@ -29,7 +32,11 @@ const strings = {
     dustHint: "Motes stay still when your system prefers reduced motion.",
     tilt: "Tilt the paper",
     tiltHint: "Selecting or editing a card straightens it.",
-    resetTitle: "Per-canvas settings",
+    individual: "Individual themes",
+    individualHint:
+      "Return every canvas to the vault default. Keep paper styles and on/off choices.",
+    resetThemes: "Reset individual themes",
+    resetTitle: "All per-canvas settings",
     resetHint:
       "Clear all individual overrides and restore the original mix of paper styles.",
     reset: "Reset",
@@ -48,8 +55,11 @@ const strings = {
   ru: {
     all: "Оформлять все доски",
     allHint: "Кнопкой с лампой можно сделать исключение для открытой доски.",
-    theme: "Тема доски",
-    themeHint: "Меняет палитру всех оформленных досок в этом хранилище.",
+    theme: "Тема по умолчанию",
+    themeHint:
+      "Кнопка с палитрой на доске позволяет выбрать для неё отдельную тему.",
+    chooseTheme: "Выбрать тему для этой доски",
+    inherit: "Как в настройках",
     themes: { amber: "Янтарь", midnight: "Полночь", monochrome: "Монохром" },
     cycle: "Переключить тему доски",
     lamp: "Свет лампы",
@@ -59,13 +69,17 @@ const strings = {
     brightness: "Яркость лампы",
     smoke: "Пиксельный дым",
     smokeHint:
-      "Иногда снизу поднимается струйка дыма. При уменьшении движения дым скрыт.",
+      "Иногда снизу поднимается клуб дыма. При уменьшении движения дым скрыт.",
     dust: "Пылинки в воздухе",
     dustHint:
       "Анимация останавливается, если в системе включено уменьшение движения.",
     tilt: "Наклонять бумагу",
     tiltHint: "Карточка выпрямляется при выборе и редактировании.",
-    resetTitle: "Исключения и стили досок",
+    individual: "Индивидуальные темы",
+    individualHint:
+      "Вернуть общую тему на всех досках. Распределение бумаги и исключения сохранятся.",
+    resetThemes: "Сбросить индивидуальные темы",
+    resetTitle: "Все настройки отдельных досок",
     resetHint:
       "Вернуть общее оформление и исходное распределение бумаги на всех досках.",
     reset: "Сбросить",
@@ -94,6 +108,7 @@ const readSettings = function (saved) {
   for (const [path, val] of Object.entries(saved?.boards ?? {})) {
     if (!path.endsWith(".canvas") || !val || typeof val !== "object") continue;
     const record = {};
+    if (themes.includes(val.theme)) record.theme = val.theme;
     if (typeof val.enabled === "boolean") record.enabled = val.enabled;
     if (Number.isSafeInteger(val.seed) && val.seed > 0) record.seed = val.seed;
     if (Object.keys(record).length) settings.boards[path] = record;
@@ -142,6 +157,25 @@ class NoirSettings extends PluginSettingTab {
       toggle("smoke"),
       toggle("tilt"),
       {
+        name: t.individual,
+        desc: t.individualHint,
+        render: (setting) => {
+          setting.addButton((button) => {
+            const refresh = () =>
+              button.setDisabled(
+                !Object.values(this.plugin.settings.boards).some(
+                  (board) => board.theme,
+                ),
+              );
+            button.setButtonText(t.resetThemes).onClick(async () => {
+              await this.plugin.resetBoardThemes();
+              refresh();
+            });
+            refresh();
+          });
+        },
+      },
+      {
         name: t.resetTitle,
         desc: t.resetHint,
         render: (setting) => {
@@ -149,6 +183,7 @@ class NoirSettings extends PluginSettingTab {
             b.setButtonText(t.reset).onClick(async () => {
               this.plugin.settings.boards = Object.create(null);
               await this.plugin.update();
+              this.update();
             }),
           );
         },
@@ -223,13 +258,14 @@ class NoirBoard extends ObsidianPlugin {
     );
     command(
       "cycle",
-      () => {
-        this.settings.theme =
-          themes[(themes.indexOf(this.settings.theme) + 1) % themes.length];
-        void this.update();
+      (v) => {
+        const path = v.file.path;
+        const index = themes.indexOf(this.themeFor(path));
+        this.setBoardTheme(path, themes[(index + 1) % themes.length]);
       },
       true,
     );
+    command("chooseTheme", (v) => this.chooseTheme(v), true);
     for (const ev of [
       "layout-change",
       "active-leaf-change",
@@ -266,6 +302,72 @@ class NoirBoard extends ObsidianPlugin {
   }
   enabled(path) {
     return this.settings.boards[path]?.enabled ?? this.settings.all;
+  }
+  themeFor(path) {
+    return this.settings.boards[path]?.theme ?? this.settings.theme;
+  }
+  setBoardTheme(path, theme) {
+    if (
+      !path?.endsWith(".canvas") ||
+      (theme !== null && !themes.includes(theme))
+    )
+      return;
+    if ((this.settings.boards[path]?.theme ?? null) === theme) return;
+    // Explicit selections stay pinned even if they match the current default.
+    const record = this.record(path);
+    if (theme === null) delete record.theme;
+    else record.theme = theme;
+    if (!Object.keys(record).length) delete this.settings.boards[path];
+    void this.update();
+  }
+  resetBoardThemes() {
+    const boards = this.settings.boards;
+    let changed = false;
+    for (const [path, record] of Object.entries(boards)) {
+      if (!record.theme) continue;
+      delete record.theme;
+      if (!Object.keys(record).length) delete boards[path];
+      changed = true;
+    }
+    if (changed) return this.update();
+  }
+  chooseTheme(view) {
+    const item = this.views.get(view);
+    const path = view.file?.path;
+    if (!item?.scene || !path || !this.alive) return;
+    const t = this.strings;
+    const current = this.settings.boards[path]?.theme ?? null;
+    const menu = new Menu();
+    item.menu?.hide();
+    item.menu = menu;
+    item.palette.setAttribute("aria-expanded", "true");
+    menu.onHide(() => {
+      if (item.menu !== menu) return;
+      item.menu = null;
+      item.palette.setAttribute("aria-expanded", "false");
+    });
+    const add = (theme, name) =>
+      menu.addItem((entry) =>
+        entry
+          .setTitle(name)
+          .setChecked(current === theme)
+          .onClick(() => {
+            if (
+              this.alive &&
+              view.file?.path === path &&
+              this.views.get(view) === item
+            )
+              this.setBoardTheme(path, theme);
+          }),
+      );
+    add(null, t.inherit + " (" + t.themes[this.settings.theme] + ")");
+    menu.addSeparator();
+    for (const theme of themes) add(theme, t.themes[theme]);
+    const rect = item.palette.getBoundingClientRect();
+    menu.showAtPosition(
+      { x: rect.left, y: rect.top, width: rect.width },
+      item.palette.ownerDocument,
+    );
   }
   toggleLight() {
     this.settings.lamp = !this.settings.lamp;
@@ -313,6 +415,7 @@ class NoirBoard extends ObsidianPlugin {
     }, 42);
   }
   release(view, item) {
+    item.menu?.hide();
     item.button.remove();
     this.views.delete(view);
     item.scene?.destroy();
@@ -372,12 +475,19 @@ class NoirBoard extends ObsidianPlugin {
       const control = addControl(this.strings.button, () => this.toggle(view));
       setIcon(control, "lamp-ceiling");
       const light = addControl(this.strings.lamp, () => this.toggleLight());
+      const palette = addControl(this.strings.chooseTheme, () =>
+        this.chooseTheme(view),
+      );
+      setIcon(palette, "palette");
+      palette.setAttribute("aria-haspopup", "menu");
+      palette.setAttribute("aria-expanded", "false");
       panel.prepend(button);
       item = {
         wrap: w,
         button,
         control,
         light,
+        palette,
         scene: null,
         win: w.ownerDocument.defaultView,
         canvas: c,
@@ -389,6 +499,12 @@ class NoirBoard extends ObsidianPlugin {
       seed = this.settings.boards[path]?.seed || 0;
     item.control.title = on ? this.strings.disable : this.strings.enable;
     item.control.setAttribute("aria-pressed", String(on));
+    const theme = this.themeFor(path);
+    if (!on || item.path !== path) item.menu?.hide();
+    item.palette.hidden = !on;
+    item.palette.title =
+      this.strings.chooseTheme + " · " + this.strings.themes[theme];
+    item.palette.setAttribute("aria-label", item.palette.title);
     item.light.hidden = !on;
     if (
       on &&
@@ -402,10 +518,18 @@ class NoirBoard extends ObsidianPlugin {
     if (!on) {
       item.scene?.destroy();
       item.scene = null;
-    } else if (!item.scene) item.scene = new Scene(c, this.settings, seed);
-    else if (force || item.scene.seed !== seed || item.path !== path)
-      item.scene.apply(this.settings, seed);
-    else item.scene.schedule();
+    } else if (
+      !item.scene ||
+      force ||
+      item.scene.seed !== seed ||
+      item.path !== path ||
+      item.scene.settings.theme !== theme
+    ) {
+      // Keep every pane independent, including two views of the same canvas.
+      const options = { ...this.settings, theme };
+      if (!item.scene) item.scene = new Scene(c, options, seed);
+      else item.scene.apply(options, seed);
+    } else item.scene.schedule();
     item.path = path;
   }
   onunload() {

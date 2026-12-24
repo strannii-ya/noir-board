@@ -150,6 +150,9 @@ class Scene {
     this.leave = () => this.lamp.classList.remove("nb-clear");
     this.wrap.addEventListener("pointermove", this.pointer, { passive: true });
     this.wrap.addEventListener("pointerleave", this.leave);
+    this.focus = () => this.checkFocus();
+    this.surface.addEventListener("focusin", this.focus);
+    this.surface.addEventListener("focusout", this.focus);
     this.pins = make(this.surface, "div", "nb-pins");
     this.wrap.classList.add("nb-on");
     for (const [k, v] of Object.entries(sprites(this.doc)))
@@ -167,6 +170,7 @@ class Scene {
         "class",
         "points",
         "transform",
+        "contenteditable",
         "data-shape",
         "data-border",
         "data-path",
@@ -216,6 +220,12 @@ class Scene {
           return;
         }
         continue;
+      }
+      if (
+        t.matches(".canvas-path-label,.canvas-group-label") &&
+        (key === "class" || key === "contenteditable")
+      ) {
+        this.checkFocus();
       }
       if (t.matches(".canvas-node")) {
         const info = this.links.get(t);
@@ -425,8 +435,17 @@ class Scene {
     }
     this.moves.clear();
   }
+  checkFocus() {
+    this.lamp.classList.toggle(
+      "nb-editing",
+      !!this.surface.querySelector(
+        '.canvas-node.is-editing, .canvas-node.is-focused, .canvas-node:focus-within, .canvas-path-label.is-editing, .canvas-group-label[contenteditable="true"]',
+      ),
+    );
+  }
   sync() {
     if (this.closed) return;
+    this.checkFocus();
     this.full = false;
     this.moves.clear();
     this.links.clear();
@@ -668,6 +687,10 @@ class Scene {
     this.closed = true;
     this.observer?.disconnect();
     this.resize?.disconnect();
+    if (this.focus) {
+      this.surface.removeEventListener("focusin", this.focus);
+      this.surface.removeEventListener("focusout", this.focus);
+    }
     if (this.pointer)
       this.wrap.removeEventListener("pointermove", this.pointer);
     if (this.leave) this.wrap.removeEventListener("pointerleave", this.leave);

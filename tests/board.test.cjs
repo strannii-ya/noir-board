@@ -12,6 +12,40 @@ const sandbox = {
   require(name) {
     assert.equal(name, "obsidian");
     return {
+      Menu: class {
+        entries = [];
+        addItem(configure) {
+          const entry = {
+            setTitle(title) {
+              this.title = title;
+              return this;
+            },
+            setChecked(value) {
+              this.checked = value;
+              return this;
+            },
+            onClick(callback) {
+              this.select = callback;
+              return this;
+            },
+          };
+          configure(entry);
+          this.entries.push(entry);
+          return this;
+        }
+        onHide(fn) {
+          this.hidden = fn;
+        }
+        hide() {
+          this.hidden();
+        }
+        addSeparator() {
+          return this;
+        }
+        showAtPosition(position, doc) {
+          this.doc = doc;
+        }
+      },
       Plugin: class {},
       PluginSettingTab: class {
         update() {}
@@ -117,40 +151,183 @@ test("the settings panel can switch palettes without resetting the lamp", async 
   ]);
 });
 
-test("the cycle command wraps around and leaves the lamp and seed intact", async () => {
+test("board themes are validated independently of the global theme", () => {
+  const path = "Cases/Порт.canvas";
+  for (const theme of themes) {
+    const saved = readSettings({
+      theme: "unknown",
+      boards: { [path]: { theme } },
+    });
+    assert.equal(saved.theme, "amber");
+    assert.equal(saved.boards[path].theme, theme);
+  }
+  for (const theme of [null, 0, "unknown", "__proto__", ["amber"]]) {
+    const saved = readSettings({
+      theme: "midnight",
+      boards: {
+        [path]: { theme, seed: 8, enabled: false },
+        "Empty.canvas": { theme },
+        "Note.md": { theme: "amber" },
+      },
+    });
+    assert.equal(saved.theme, "midnight");
+    assert.deepEqual(Object.keys(saved.boards), [path]);
+    assert.deepEqual({ ...saved.boards[path] }, { seed: 8, enabled: false });
+  }
+});
+
+async function loadBoardPlugin(saved, path) {
   const commands = new Map();
-  const path = "Cases/Дело.canvas";
+  const events = new Map();
   const view = { file: { path }, getViewType: () => "canvas" };
+  let stored;
   const plugin = Object.assign(new sandbox.module.exports(), {
     app: {
       workspace: {
         on() {},
         onLayoutReady() {},
         getActiveViewOfType: () => view,
+        getLeavesOfType: () => [],
       },
-      vault: { on() {} },
+      vault: {
+        on(event, handler) {
+          events.set(event, handler);
+        },
+      },
     },
-    loadData: async () => ({ lamp: false, boards: { [path]: { seed: 3 } } }),
+    loadData: async () => saved,
+    async saveData(data) {
+      stored = JSON.parse(JSON.stringify(data));
+    },
+    queue() {},
     registerEvent() {},
     addSettingTab() {},
     addCommand(command) {
       commands.set(command.id, command.checkCallback);
     },
-    update() {},
   });
   await plugin.onload();
+  async function persisted() {
+    await plugin.pending;
+    return stored;
+  }
+  return { plugin, commands, events, view, persisted };
+}
+
+test("cycling changes only the active board and preserves lamp and seed", async () => {
+  const path = "Cases/Дело.canvas";
+  const other = "Archive/Дело.canvas";
+  const { plugin, commands, view } = await loadBoardPlugin(
+    { lamp: false, boards: { [path]: { seed: 3 } } },
+    path,
+  );
   const cycle = commands.get("cycle");
   assert.equal(cycle(true), true);
-  assert.equal(plugin.settings.theme, "amber");
+  assert.equal(plugin.settings.boards[path].theme, undefined);
   for (const theme of ["midnight", "monochrome", "amber"]) {
     assert.equal(cycle(false), true);
-    assert.equal(plugin.settings.theme, theme);
+    assert.equal(plugin.themeFor(path), theme);
+    assert.equal(plugin.themeFor(other), "amber");
+    assert.equal(plugin.settings.theme, "amber");
     assert.equal(plugin.settings.lamp, false);
     assert.equal(plugin.settings.boards[path].seed, 3);
   }
-  plugin.settings.boards[path].enabled = false;
+  view.file.path = other;
+  assert.equal(cycle(false), true);
+  assert.equal(plugin.themeFor(other), "midnight");
+  assert.equal(plugin.themeFor(path), "amber");
+  plugin.settings.boards[other].enabled = false;
   assert.equal(cycle(false), false);
-  assert.equal(plugin.settings.theme, "amber");
+  assert.equal(plugin.themeFor(other), "midnight");
+});
+
+test("an explicit default survives a global change and a reload until reset", async () => {
+  const path = "Pier.canvas";
+  const other = "City.canvas";
+  const record = { enabled: false, seed: 27 };
+  const { plugin, persisted } = await loadBoardPlugin(
+    { boards: { [path]: record } },
+    path,
+  );
+  await plugin.setBoardTheme(path, "amber");
+  assert.equal((await persisted()).boards[path].theme, "amber");
+  const panel = new NoirSettings(plugin.app, plugin);
+  await panel.setControlValue("theme", "midnight");
+  assert.equal(plugin.themeFor(path), "amber");
+  assert.equal(plugin.themeFor(other), "midnight");
+  const reloaded = await loadBoardPlugin(await persisted(), path);
+  assert.equal(reloaded.plugin.themeFor(path), "amber");
+  await reloaded.plugin.setBoardTheme(path, null);
+  assert.equal(reloaded.plugin.themeFor(path), "midnight");
+  assert.deepEqual((await reloaded.persisted()).boards[path], record);
+  await reloaded.plugin.setBoardTheme(other, "monochrome");
+  await reloaded.plugin.setBoardTheme(other, null);
+  assert.equal((await reloaded.persisted()).boards[other], undefined);
+});
+
+test("bulk theme reset preserves other settings and does nothing on a second pass", async (t) => {
+  const { plugin, persisted } = await loadBoardPlugin(
+    {
+      theme: "midnight",
+      all: false,
+      lamp: false,
+      brightness: 43,
+      smoke: false,
+      dust: false,
+      tilt: false,
+      boards: {
+        "Pier.canvas": { theme: "amber", enabled: true, seed: 32 },
+        "City.canvas": { theme: "monochrome" },
+        "Archive.canvas": { theme: "midnight", enabled: false },
+        "Notes.canvas": { seed: 7 },
+      },
+    },
+    "Pier.canvas",
+  );
+  const expected = JSON.parse(JSON.stringify(plugin.settings));
+  expected.boards = {
+    "Pier.canvas": { enabled: true, seed: 32 },
+    "Archive.canvas": { enabled: false },
+    "Notes.canvas": { seed: 7 },
+  };
+  const update = t.mock.method(plugin, "update");
+  await plugin.resetBoardThemes();
+  assert.equal(update.mock.callCount(), 1);
+  assert.deepEqual(await persisted(), expected);
+  assert.equal(plugin.themeFor("Pier.canvas"), "midnight");
+  assert.equal(plugin.themeFor("City.canvas"), "midnight");
+  assert.equal(plugin.settings.boards["City.canvas"], undefined);
+
+  await plugin.resetBoardThemes();
+  assert.equal(update.mock.callCount(), 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(plugin.settings)), expected);
+  assert.deepEqual(await persisted(), expected);
+});
+
+test("file and folder changes move or remove only the relevant board preferences", async () => {
+  const path = "Cases/Порт.canvas";
+  const sibling = "Cases-2/Порт.canvas";
+  const moved = "Cases/Пирс.canvas";
+  const archived = "Archive/Пирс.canvas";
+  const record = { seed: 4, enabled: false, theme: "monochrome" };
+  const untouched = { theme: "midnight" };
+  const { plugin, events, persisted } = await loadBoardPlugin(
+    { boards: { [path]: record, [sibling]: untouched } },
+    path,
+  );
+  events.get("rename")({ path: moved }, path);
+  assert.equal(plugin.themeFor(path), "amber");
+  assert.deepEqual((await persisted()).boards[moved], record);
+  events.get("rename")({ path: "Archive" }, "Cases");
+  assert.deepEqual((await persisted()).boards, {
+    [archived]: record,
+    [sibling]: untouched,
+  });
+  events.get("delete")({ path: "Archive" });
+  assert.equal(plugin.themeFor(archived), "amber");
+  assert.deepEqual((await persisted()).boards, { [sibling]: untouched });
+  events.get("delete")({ path: sibling });
+  assert.deepEqual((await persisted()).boards, {});
 });
 
 test("card styles stay reproducible across reloads and use the shuffle seed", () => {
@@ -320,4 +497,50 @@ test("pixel smoke uses two distinct sprites with clear sides and a fading tip", 
   assert.notDeepEqual(draw(0), draw(1));
   assert.equal(readSettings({ smoke: false }).smoke, false);
   assert.equal(readSettings({ smoke: "off" }).smoke, true);
+});
+
+test("the palette pins a theme, follows the default and ignores stale menu clicks", async () => {
+  const path = "Evidence.canvas";
+  const { plugin, view, commands } = await loadBoardPlugin(
+    { theme: "midnight" },
+    path,
+  );
+  const doc = {};
+  const attrs = new Map();
+  const item = {
+    scene: {},
+    palette: {
+      ownerDocument: doc,
+      setAttribute: (name, value) => attrs.set(name, value),
+      getBoundingClientRect: () => ({ left: 500, top: 24, width: 28 }),
+    },
+  };
+  plugin.views.set(view, item);
+  plugin.refresh = () => {};
+  const open = commands.get("chooseTheme");
+  assert.equal(open(false), true);
+  assert.equal(attrs.get("aria-expanded"), "true");
+  assert.equal(item.menu.doc, doc);
+  assert.deepEqual(
+    item.menu.entries.map((e) => e.title),
+    ["Use vault default (Midnight)", "Amber", "Midnight", "Monochrome"],
+  );
+  assert.deepEqual(
+    item.menu.entries.map((e) => e.checked),
+    [true, false, false, false],
+  );
+  item.menu.entries[3].select();
+  item.menu.hide();
+  assert.equal(attrs.get("aria-expanded"), "false");
+  assert.equal(plugin.themeFor(path), "monochrome");
+  open(false);
+  assert.ok(item.menu.entries[3].checked);
+  item.menu.entries[0].select();
+  assert.equal(plugin.themeFor(path), "midnight");
+  open(false);
+  view.file.path = "Another.canvas";
+  item.menu.entries[1].select();
+  assert.equal(plugin.themeFor(path), "midnight");
+  assert.equal(plugin.themeFor(view.file.path), "midnight");
+  await plugin.pending;
 });
