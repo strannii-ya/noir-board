@@ -4,6 +4,7 @@ const DEFAULTS = {
   tilt: true,
   lamp: true,
   flicker: true,
+  headlights: true,
   dust: true,
   smoke: true,
   brightness: 88,
@@ -30,6 +31,9 @@ const strings = {
     flicker: "Lamp flicker",
     flickerHint:
       "Roughly every seven minutes, the light dips twice in an uneven rhythm. Reduced motion keeps it steady.",
+    headlights: "Passing headlights",
+    headlightsHint:
+      "Every 5–7 minutes, headlights sweep across the board through blinds or a window. Reduced motion turns this off.",
     smoke: "Pixel smoke",
     smokeHint:
       "Occasional wisps rise from below the board. Reduced motion hides them.",
@@ -77,6 +81,9 @@ const strings = {
     flicker: "Мерцание лампы",
     flickerHint:
       "Примерно раз в семь минут лампа дважды моргает в разном ритме. При уменьшении движения свет остаётся ровным.",
+    headlights: "Свет проезжающих машин",
+    headlightsHint:
+      "Раз в 5–7 минут по доске скользит свет фар через жалюзи или окно. При уменьшении движения эффект отключён.",
     smoke: "Пиксельный дым",
     smokeHint:
       "Иногда снизу поднимается клуб дыма. При уменьшении движения дым скрыт.",
@@ -107,7 +114,15 @@ const strings = {
   },
 };
 const themes = Object.keys(strings.en.themes);
-const switches = ["all", "lamp", "flicker", "dust", "smoke", "tilt"];
+const switches = [
+  "all",
+  "lamp",
+  "flicker",
+  "headlights",
+  "dust",
+  "smoke",
+  "tilt",
+];
 const readSettings = function (saved) {
   const settings = { ...DEFAULTS, boards: Object.create(null) };
   for (const field of switches) {
@@ -167,6 +182,7 @@ class NoirSettings extends PluginSettingTab {
         },
       },
       toggle("flicker"),
+      toggle("headlights"),
       toggle("dust"),
       toggle("smoke"),
       toggle("tilt"),

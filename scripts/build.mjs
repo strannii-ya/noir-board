@@ -11,7 +11,15 @@ assert.equal(
   JSON.parse(read("versions.json"))[manifest.version],
   manifest.minAppVersion,
 );
-const chunks = ["prelude", "lamp", "wood", "smoke", "board", "plugin"];
+const chunks = [
+  "prelude",
+  "lamp",
+  "wood",
+  "smoke",
+  "headlights",
+  "board",
+  "plugin",
+];
 const source =
   chunks
     .map((section) => read("src/" + section + ".js").trimEnd())

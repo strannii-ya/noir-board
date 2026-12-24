@@ -23,6 +23,8 @@ The same menu lets you turn the light on or off across the vault, shuffle the pa
 3. Select the **palette** to choose a theme just for the current canvas. Pick **Amber** on one canvas and **Monochrome** on another. Both choices survive a restart and follow renames made in Obsidian.
 4. Drag a card to move its threads. Select a card to straighten it or double-click to edit as usual.
 
+Photos keep their original proportions. If a photo and its frame have different shapes, the photo paper shows around the image. Paper clips sit on the right margin.
+
 ### Sample board
 
 To try the sample, copy the whole [Noir Board - Case 17](./demo/Noir%20Board%20-%20Case%2017) folder into the root of your vault, keeping its name. Open **Case 17.canvas** and zoom to fit. The two illustrations are local files in that folder.
@@ -34,6 +36,7 @@ Open **Settings → Noir Board**. The controls are available in English and Russ
 - **Default board theme** applies wherever the palette is set to **Use vault default**. An explicit theme stays fixed even if it matches the current default. Amber uses warm light and faded paper. Midnight has blue glass and cool ink. Monochrome leaves red pins and thread against silver paper.
 - **Lamp light** and **Lamp brightness** adjust lighting across this vault. Paper tilt, dust and smoke also apply to all styled canvases.
 - **Lamp flicker** briefly dims the bulb and its pool of light twice. The rhythm varies each time, with 6½ to 7½ minutes between episodes while the board is visible. Turn it off for steady light. It works independently of smoke and respects your system’s reduced motion setting.
+- **Passing headlights** sends a sweep of light across the board every 5–7 minutes of visible time. The plugin chooses between light through blinds and a wider reflection through clear glass. Both work with the lamp off. Reduced motion disables the effect.
 - **Pixel smoke** adds a soft plume shortly after opening a board and roughly every 2 minutes and 20 seconds after that. **Dust motes** drift independently. With reduced motion enabled in your system, the smoke disappears and dust stays still.
 - **Tilt the paper** controls rotation. Card styles stay consistent between sessions. Changing the theme leaves the paper mix intact.
 - **Style all canvases** sets the default for this vault. Turn it off to opt in on individual boards. **Reset individual themes** returns all canvases to the vault default while preserving each board's paper mix and on/off choice. **Reset** under **All per-canvas settings** also clears shuffles and on/off overrides.

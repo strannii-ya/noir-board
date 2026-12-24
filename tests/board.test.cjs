@@ -66,6 +66,8 @@ const sandbox = {
 const source = readFileSync(join(__dirname, "..", "main.js"), "utf8");
 const {
   Scene,
+  PassingHeadlights,
+  HeadlightProjection,
   isMobileView,
   hashCode,
   point,
@@ -76,7 +78,7 @@ const {
   strings,
 } = vm.runInNewContext(
   source +
-    "\n;({ Scene, isMobileView, hashCode, point, paintBoard, drawSmoke, readSettings, NoirSettings, strings })",
+    "\n;({ Scene, PassingHeadlights, HeadlightProjection, isMobileView, hashCode, point, paintBoard, drawSmoke, readSettings, NoirSettings, strings })",
   sandbox,
   { filename: "main.js" },
 );
@@ -472,6 +474,44 @@ test("moving cards coalesce into one frame and a resize triggers a full redraw",
   scene.closed = true;
   frames.shift()();
   assert.deepEqual(calls, ["move", "draw", "sync"]);
+});
+
+test("a zoom restores newly visible cards before paint, once per batch", () => {
+  const calls = [];
+  const scene = Object.assign(Object.create(Scene.prototype), {
+    doc: { hidden: false },
+    surface: { matches: () => false },
+    moves: new Set(),
+    sync() {
+      calls.push("sync");
+      this.full = false;
+    },
+    schedule() {
+      calls.push("frame");
+    },
+  });
+  const add = (matches) => ({
+    type: "childList",
+    target: scene.surface,
+    addedNodes: [{ matches: () => matches }],
+  });
+  const zoom = {
+    type: "attributes",
+    attributeName: "style",
+    target: scene.surface,
+  };
+  scene.changed([zoom, zoom]);
+  assert.deepEqual(calls, []);
+  scene.full = true;
+  scene.changed([zoom, add(false), add(true), add(true)]);
+  assert.deepEqual(calls, ["sync"]);
+  scene.changed([add(false)]);
+  scene.doc.hidden = true;
+  scene.changed([add(true)]);
+  scene.closed = true;
+  scene.doc.hidden = false;
+  scene.changed([add(true)]);
+  assert.deepEqual(calls, ["sync", "frame", "frame"]);
 });
 
 test("pixel smoke uses two distinct sprites with clear sides and a fading tip", () => {
@@ -878,4 +918,204 @@ test("a light switch, opt-out, reduced motion, hiding or teardown cancels the en
     assert.equal(scene.flickerAnimations.length, 0);
     assert.equal(timers.size, 0);
   }
+});
+
+test("one localized headlights toggle persists without touching lamp or board overrides", async () => {
+  const path = "Harbour.canvas";
+  const boards = { [path]: { theme: "monochrome", seed: 11 } };
+  for (const language of [strings.ru, strings.en]) {
+    const { plugin, persisted } = await loadBoardPlugin(
+      { boards, lamp: false },
+      path,
+    );
+    plugin.strings = language;
+    const panel = new NoirSettings(plugin.app, plugin);
+    const controls = panel
+      .getSettingDefinitions()
+      .filter((o) => o.control?.key === "headlights");
+    assert.equal(controls.length, 1);
+    const [option] = controls;
+    assert.ok(option.name && option.desc);
+    assert.equal(option.control.type, "toggle");
+    assert.equal(option.control.defaultValue, true);
+    assert.equal(plugin.settings.headlights, true);
+    await panel.setControlValue("headlights", false);
+    await panel.setControlValue("headlights", "true");
+    const saved = await persisted();
+    assert.equal(readSettings(saved).headlights, false);
+    assert.equal(saved.lamp, false);
+    assert.equal(saved.flicker, true);
+    assert.deepEqual(saved.boards, boards);
+  }
+  assert.equal(readSettings({ headlights: "false" }).headlights, true);
+});
+
+function carFixture() {
+  const fixture = lightFixture();
+  const { scene } = fixture;
+  scene.settings.lamp = false;
+  scene.updateFlicker();
+  const cars = new PassingHeadlights(scene);
+  cars.update();
+  return { ...fixture, cars };
+}
+
+test("headlights vary between 5 and 7 minutes and never repeat one mode three times", (t) => {
+  let roll = 0;
+  mockLightRandom(t, () => roll);
+  const { cars, timers, advance } = carFixture();
+  const passes = [];
+  cars.play = () => passes.push(cars.chooseBlinds());
+  cars.update();
+  assert.equal(timers.size, 1);
+  advance(299999);
+  assert.deepEqual(passes, []);
+  roll = 1 - Number.EPSILON;
+  advance(1);
+  assert.deepEqual(passes, [false]);
+  advance(419999);
+  assert.equal(passes.length, 1);
+  advance(1);
+  assert.deepEqual(passes, [false, false]);
+  advance(420000);
+  assert.deepEqual(passes, [false, false, true]);
+  roll = 0;
+  advance(420000 + 300000);
+  assert.deepEqual(passes, [false, false, true, true, false]);
+  assert.equal(timers.size, 1);
+});
+
+test("hidden boards keep the remaining delay and cancellation releases active layers", (t) => {
+  mockLightRandom(t);
+  const { cars, scene, timers, advance } = carFixture();
+  advance(200000);
+  scene.wrap.clientHeight = 0;
+  cars.update();
+  assert.equal(timers.size, 0);
+  advance(600000);
+  scene.wrap.clientHeight = 250;
+  cars.update();
+  let passes = 0;
+  cars.play = () => passes++;
+  advance(159999);
+  assert.equal(passes, 0);
+  advance(1);
+  assert.equal(passes, 1);
+  for (const stop of [
+    (s) => (s.motion.matches = true),
+    (s) => (s.doc.hidden = true),
+    (s) => (s.settings.headlights = false),
+    (s) => (s.closed = true),
+  ]) {
+    const fixture = carFixture();
+    let removed = 0,
+      canceled = 0;
+    fixture.cars.pass = {
+      remove() {
+        removed++;
+      },
+    };
+    fixture.cars.frame = 42;
+    fixture.scene.win.cancelAnimationFrame = (id) => {
+      assert.equal(id, 42);
+      canceled++;
+    };
+    stop(fixture.scene);
+    fixture.cars.update();
+    fixture.cars.update();
+    assert.equal(fixture.timers.size, 0);
+    assert.equal(removed, 1);
+    assert.equal(canceled, 1);
+    assert.equal(fixture.cars.pass, null);
+    assert.equal(fixture.cars.frame, null);
+  }
+});
+
+test("window and blind projections move, fade completely and respect monochrome", () => {
+  const width = 72,
+    height = 42,
+    n = width * height;
+  const layer = () => ({ data: new Uint8ClampedArray(n * 4) });
+  const ctx = () => ({ putImageData() {}, fillRect() {} });
+  for (const blinds of [true, false]) {
+    const settings = readSettings({ lamp: false, dust: false });
+    const p = Object.assign(new HeadlightProjection({ settings }, blinds), {
+      width,
+      height,
+      reverse: false,
+      bias: 0,
+      metal: [],
+      stars: [],
+      inner: ctx(),
+      outer: ctx(),
+      mist: layer(),
+      lit: layer(),
+      materials: layer().data,
+      tone: new Float32Array(n),
+      coverage: new Float32Array(n),
+    });
+    function sample(t) {
+      p.render(t);
+      let energy = 0,
+        x = 0,
+        color = 0;
+      const a = p.mist.data;
+      for (let i = 0; i < n; i++) {
+        const alpha = a[4 * i + 3];
+        energy += alpha;
+        x += alpha * (i % width);
+        color += alpha * (a[4 * i] - a[4 * i + 2]);
+      }
+      return { energy, x: x / Math.max(1, energy), color };
+    }
+    assert.equal(sample(0).energy, 0);
+    const first = sample(0.33),
+      last = sample(0.58);
+    assert.ok(first.energy > 0 && last.energy > 0);
+    assert.ok(Math.abs(last.x - first.x) > width / 6);
+    assert.ok(blinds ? first.color < 0 : first.color > 0);
+    settings.theme = "monochrome";
+    assert.equal(sample(0.47).color, 0);
+    assert.equal(sample(0.74).color, 0);
+    assert.equal(sample(1).energy, 0);
+    assert.equal(
+      p.lit.data.some((v, i) => i % 4 === 3 && v),
+      false,
+    );
+  }
+});
+
+test("exporting a board skips the pass and a drawing error cannot freeze its last frame", (t) => {
+  mockLightRandom(t);
+  const { scene, cars, timers } = carFixture();
+  scene.wrap.classList.contains = (key) => key === "is-screenshotting";
+  cars.play();
+  assert.equal(cars.lastMode, null);
+  assert.equal(cars.pass, null);
+  scene.wrap.classList.contains = () => false;
+  let next,
+    removed = 0;
+  scene.win.requestAnimationFrame = (fn) => {
+    next = fn;
+    return 7;
+  };
+  t.mock.method(HeadlightProjection.prototype, "mount", () => true);
+  t.mock.method(HeadlightProjection.prototype, "stamp", () => {
+    throw new Error("context lost");
+  });
+  t.mock.method(HeadlightProjection.prototype, "remove", () => {
+    removed++;
+  });
+  const warn = t.mock.method(
+    vm.runInNewContext("console", sandbox),
+    "warn",
+    () => {},
+  );
+  cars.play();
+  next(1000);
+  assert.equal(removed, 1);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.equal(cars.frame, null);
+  assert.equal(cars.pass, null);
+  assert.equal(timers.size, 1);
 });

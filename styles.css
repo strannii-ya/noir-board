@@ -301,6 +301,16 @@
   color: var(--nb-ink);
   background-color: transparent;
 }
+/* Obsidian promotes previews in a focused window with translateZ(0).
+   Rasterize idle text with the tilted sheet so they scale together. */
+.nb-on
+  .canvas-node[data-nb-paper]:not(.is-editing, .is-focused, :focus-within)
+  > .canvas-node-container
+  > .canvas-node-content.markdown-embed
+  > .markdown-embed-content
+  > .markdown-preview-view {
+  transform: none;
+}
 .nb-on
   [data-nb-paper]:not(.is-editing)
   > .canvas-node-container
@@ -359,14 +369,18 @@
   :is(img, video) {
   width: 100%;
   height: 100%;
+  min-width: 0;
+  min-height: 0;
   object-fit: contain;
+  background: transparent;
   filter: sepia(0.14) contrast(1.05);
 }
+/* Let the paper show through when the frame and image have different ratios. */
 .nb-on
   .canvas-node[data-nb-paper="photo"]:not(.is-editing)
   > .canvas-node-container
-  > .canvas-node-content.image-embed {
-  background: #271d1a;
+  > .canvas-node-content:is(.image-embed, .media-embed) {
+  background: transparent;
 }
 .nb-on
   .canvas-node[data-nb-paper]:is(.is-selected, .is-focused):not(.is-editing)
@@ -411,7 +425,11 @@
   pointer-events: none;
 }
 .nb-on
-  .canvas-node[data-nb-paper]:not(.is-editing, [data-nb-linked="yes"])::after {
+  .canvas-node[data-nb-paper]:not(
+    .is-editing,
+    [data-nb-linked="yes"],
+    [data-nb-fasten="clip"]
+  )::after {
   content: "";
   position: absolute;
   left: var(--nb-offset);
@@ -431,17 +449,28 @@
 .nb-on .canvas-node[data-nb-fasten="blue"] {
   --nb-pin: var(--nb-blue);
 }
+/* Keep the clip in the sheet's right margin, even when the paper tilts. */
 .nb-on
-  .canvas-node[data-nb-fasten="clip"]:not(
-    .is-editing,
-    [data-nb-linked="yes"]
-  )::after {
-  left: 13%;
-  top: -9px;
-  width: 19px;
-  height: 40px;
-  rotate: -9deg;
-  background-image: var(--nb-clip);
+  .canvas-node[data-nb-fasten="clip"]:not(.is-editing, [data-nb-linked="yes"])
+  > .canvas-node-container::after {
+  content: "";
+  position: absolute;
+  top: -1px;
+  right: 1px;
+  bottom: auto;
+  width: 15px;
+  height: min(30px, 40%);
+  background: var(--nb-clip) top right/contain no-repeat;
+  mask-image: none;
+  image-rendering: pixelated;
+  filter: drop-shadow(1px 2px 1px #47191b42);
+  pointer-events: none;
+  z-index: 2;
+}
+.nb-on
+  .canvas-node[data-nb-fasten="clip"].is-themed:not(.is-editing)
+  > .canvas-node-container::before {
+  right: 19px;
 }
 .nb-on
   .canvas-node[data-nb-fasten="tape"]:not(
@@ -929,4 +958,24 @@
   pointer-events: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+}
+
+/* Passing light stays below the lamp and never receives canvas input. */
+.nb-on > .nb-headlights,
+.nb-on > .nb-headlight-glow {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+  user-select: none;
+  image-rendering: pixelated;
+  mix-blend-mode: screen;
+}
+.nb-on > .nb-headlight-glow {
+  mix-blend-mode: overlay;
+}
+.nb-on.is-screenshotting > :is(.nb-headlights, .nb-headlight-glow) {
+  display: none;
 }

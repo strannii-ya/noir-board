@@ -133,6 +133,7 @@ class Scene {
     this.flickerTimer = null;
     this.flickerRemaining = null;
     this.flickerAnimations = [];
+    this.headlights = new PassingHeadlights(this);
     this.papers = new Map();
     this.wires = new Map();
     this.links = new Map();
@@ -215,6 +216,7 @@ class Scene {
     });
     this.visibility = () => {
       this.updateFlicker();
+      this.headlights.update();
       if (this.mobile && !this.doc.hidden) this.schedule(true);
     };
     this.doc.addEventListener("visibilitychange", this.visibility);
@@ -222,10 +224,12 @@ class Scene {
     this.onMotionChange = () => {
       this.updateSmoke();
       this.updateFlicker();
+      this.headlights.update();
     };
     this.motion?.addEventListener?.("change", this.onMotionChange);
     this.resize = new this.win.ResizeObserver(() => {
       this.updateFlicker();
+      this.headlights.update();
       this.onResize();
     });
     this.resize.observe(this.wrap);
@@ -263,6 +267,7 @@ class Scene {
     setVar(this.wrap, "--nb-bright", String(settings.brightness / 100));
     this.updateSmoke();
     this.updateFlicker();
+    this.headlights.update();
     if (paperChanged) this.sync();
     this.draw();
   }
@@ -347,7 +352,28 @@ class Scene {
     };
   }
   changed(changes) {
-    if (this.closed || this.full) return;
+    if (this.closed) return;
+    if (this.headlights?.pass) this.headlights.pass.dirty = true;
+    // Canvas attaches newly visible cards inside its own animation frame.
+    // Waiting for our next frame would paint them once with the default skin.
+    // Reconcile the whole batch once, even if a later refresh is already queued.
+    if (
+      !this.doc.hidden &&
+      changes.some(
+        (change) =>
+          change.target === this.surface &&
+          change.type === "childList" &&
+          Array.from(change.addedNodes).some((el) =>
+            el.matches?.(
+              ".canvas-node:not(.canvas-node-group, [data-nb-paper])",
+            ),
+          ),
+      )
+    ) {
+      this.sync();
+      return;
+    }
+    if (this.full) return;
     for (const { target: t, type, attributeName: key } of changes) {
       // Reconcile structural changes, including virtualized nodes and SVG marker swaps.
       if (type === "childList") {
@@ -841,6 +867,7 @@ class Scene {
   destroy() {
     if (this.closed) return;
     this.closed = true;
+    this.headlights.update();
     this.updateFlicker();
     this.observer?.disconnect();
     this.resize?.disconnect();
