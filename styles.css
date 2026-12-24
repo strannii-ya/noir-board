@@ -1,0 +1,893 @@
+/* Noir Board – the scope lives on one Canvas wrapper, never on the workspace. */
+.canvas-wrapper.nb-on {
+  isolation: isolate;
+  background: #231821;
+  --nb-dust-rgb: 255, 230, 157;
+  --nb-ink: #322322;
+  --nb-type: "Courier New", Courier, monospace;
+  --nb-serif: Georgia, "Times New Roman", serif;
+}
+.nb-on > .canvas-background {
+  visibility: hidden;
+}
+.nb-on .nb-set,
+.nb-on .nb-cork,
+.nb-on .nb-ambient,
+.nb-on .nb-foreground,
+.nb-on .nb-dust,
+.nb-on .nb-pins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+}
+.nb-on .nb-cork {
+  display: block;
+  image-rendering: pixelated;
+  width: 100%;
+  height: 100%;
+}
+.nb-on .nb-ambient {
+  background:
+    radial-gradient(
+      ellipse calc(var(--nb-light-width) * 0.65)
+        calc(var(--nb-light-width) * 0.51) at var(--nb-light-x) var(--nb-bulb),
+      var(--nb-bulb-core, #fff3a7ee),
+      var(--nb-glare, #ffbe52a6) 23%,
+      var(--nb-halo, #ffc6584f) 55%,
+      transparent 100%
+    ),
+    radial-gradient(
+      ellipse 29% 56% at var(--nb-light-x) 20%,
+      var(--nb-pool, #ffc45735),
+      transparent 95%
+    );
+  opacity: var(--nb-bright);
+}
+.nb-on .nb-lamp {
+  position: absolute;
+  width: var(--nb-light-width);
+  height: auto;
+  left: var(--nb-light-x);
+  transform: translateX(-50%);
+  top: 0;
+  transition: opacity 0.15s ease;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 -5px 12px #100f17b3);
+}
+.nb-on .nb-lamp.nb-clear,
+.nb-on:has(
+    .canvas-node.is-editing,
+    .canvas-node.is-focused,
+    .canvas-node:focus-within,
+    .canvas-path-label.is-editing,
+    .canvas-group-label[contenteditable="true"]
+  )
+  .nb-lamp {
+  opacity: 0.07;
+}
+.nb-on .nb-foreground {
+  z-index: 1;
+  overflow: hidden;
+  background: radial-gradient(
+    ellipse 78% 82% at 50% 43%,
+    transparent 35%,
+    #170d1942 84%,
+    #100c1e98
+  );
+}
+.nb-on .nb-foreground::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    163deg,
+    transparent 0 42px,
+    #0b10285c 45px 70px,
+    transparent 74px 96px
+  );
+  mask-image: radial-gradient(ellipse 42% 60% at 0% 12%, #000b, transparent);
+}
+.nb-on .nb-motes {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2px;
+  height: 2px;
+  opacity: 0.76;
+  animation: nb-sway 14s ease-in-out infinite alternate;
+  animation-duration: var(--nb-duration);
+  animation-delay: var(--nb-delay);
+  box-shadow: var(--nb-dots);
+}
+@keyframes nb-sway {
+  0% {
+    transform: translate(-9px, 12px);
+    opacity: 0.48;
+  }
+  31% {
+    transform: translate(8px, -6px);
+    opacity: 1;
+  }
+  63% {
+    transform: translate(calc(var(--nb-dx) * 0.44), calc(var(--nb-dy) * 0.73));
+    opacity: 0.48;
+  }
+  100% {
+    transform: translate(var(--nb-dx), var(--nb-dy));
+    opacity: 0.95;
+  }
+}
+.nb-on.nb-darkroom .nb-ambient,
+.nb-on.nb-static .nb-dust {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nb-on .nb-motes {
+    animation: none;
+  }
+  .nb-on .nb-lamp {
+    transition: none;
+  }
+}
+
+/* Only rotate the paper, never Canvas's positioning or interaction handles. */
+.nb-on .canvas-node[data-nb-paper] {
+  --nb-sheet: #f2dda8;
+  --nb-rule: linear-gradient(transparent, transparent);
+  --nb-ink: #31221c;
+  --nb-font: var(--nb-type);
+  --nb-head: var(--nb-font);
+  --nb-corner: 0px;
+  --nb-pin: var(--nb-red);
+}
+.nb-on .canvas-node[data-nb-paper="memo"] {
+  --nb-sheet: #f8d46f;
+  --nb-corner: 21px;
+  --nb-ink: #40271e;
+}
+.nb-on .canvas-node[data-nb-paper="mint"] {
+  --nb-sheet: #aad1b0;
+  --nb-corner: 21px;
+  --nb-ink: #192f2c;
+}
+.nb-on .canvas-node[data-nb-paper="rose"] {
+  --nb-sheet: #f7ae89;
+  --nb-corner: 21px;
+  --nb-ink: #481b22;
+}
+.nb-on
+  .canvas-node:is(
+    [data-nb-paper="memo"],
+    [data-nb-paper="rose"],
+    [data-nb-paper="mint"]
+  ) {
+  --nb-rule: linear-gradient(
+    to bottom,
+    #8c420b24,
+    #865d1810 16%,
+    #fff8ac19 16.4%,
+    transparent 43%,
+    #84401809 96%
+  );
+  --nb-font: "Trebuchet MS", "Avenir Next", "Verdana", sans-serif;
+}
+.nb-on .canvas-node[data-nb-paper="ruled"] {
+  --nb-sheet: #f4e3ba;
+  --nb-ink: #213345;
+  --nb-rule:
+    linear-gradient(
+      90deg,
+      transparent 0 11px,
+      #b1343144 11px 12px,
+      transparent 12px
+    ),
+    repeating-linear-gradient(0deg, #40657838 0 1px, transparent 1px 24px);
+}
+.nb-on .canvas-node[data-nb-paper="slip"] {
+  --nb-sheet: #efcf99;
+  --nb-ink: #34211f;
+  --nb-rule:
+    linear-gradient(
+      90deg,
+      transparent 47%,
+      #6e371010 49.8%,
+      #fff5cd50 50%,
+      transparent 52%
+    ),
+    linear-gradient(
+      0deg,
+      transparent 48%,
+      #85471d0d 49.8%,
+      #fffae343 50%,
+      transparent 53%
+    );
+}
+.nb-on .canvas-node[data-nb-paper="news"] {
+  --nb-sheet: #e1d3af;
+  --nb-ink: #27211b;
+  --nb-font: var(--nb-serif);
+  --nb-rule:
+    linear-gradient(#29231cc9, #29231cc9) center 9px / calc(100% - 24px) 2px
+      no-repeat,
+    linear-gradient(#29231ca3, #29231ca3) center 13px / calc(100% - 24px) 1px
+      no-repeat,
+    linear-gradient(#29231cb8, #29231cb8) center calc(100% - 9px) /
+      calc(100% - 24px) 1px no-repeat,
+    repeating-linear-gradient(90deg, #3b211704 0 1px, transparent 1px 3px);
+}
+.nb-on .canvas-node[data-nb-paper="photo"] {
+  --nb-sheet: #f5e6bf;
+}
+.nb-on .canvas-node[data-nb-paper]:not(.is-editing) > .canvas-node-container {
+  background:
+    var(--nb-rule),
+    var(--nb-paper) var(--nb-fleck) / 169px 150px repeat,
+    linear-gradient(
+      165deg,
+      #fffae629 2%,
+      transparent 45%,
+      #631f0013 92%,
+      #59231024 100%
+    ),
+    var(--nb-sheet);
+  border: 0;
+  border-radius: 1px;
+  box-shadow:
+    inset 0 1px #fff3c497,
+    inset 0 -2px #4f27182e,
+    inset 0 0 17px #71371b14,
+    0 2px 0 #71421e,
+    2px 5px 0 #1d0b115e,
+    3px 9px 10px #19090996;
+  color: var(--nb-ink);
+  --text-normal: var(--nb-ink);
+  --text-muted: #59402d;
+  --text-faint: #705741;
+  --text-accent: #913027;
+  --text-accent-hover: #620e0b;
+  --bold-color: var(--nb-ink);
+  --italic-color: var(--nb-ink);
+  --link-color: #8e2719;
+  --link-external-color: #813323;
+  --link-unresolved-color: #783320;
+  --link-color-hover: #620e0b;
+  --code-normal: #512017;
+  --code-background: #78491a1c;
+  --background-primary: var(--nb-sheet);
+  --background-primary-alt: #cdb789;
+  --background-secondary: #d3bc91;
+  --blockquote-border-color: #96452d;
+  --text-highlight-bg: #ee942c51;
+  --text-selection: #d7803266;
+  --h1-color: var(--nb-ink);
+  --h2-color: var(--nb-ink);
+  --h3-color: var(--nb-ink);
+  --h4-color: var(--nb-ink);
+  --h5-color: var(--nb-ink);
+  --h6-color: var(--nb-ink);
+}
+.nb-on:not(.nb-level)
+  [data-nb-paper]:not(
+    .is-selected,
+    .is-editing,
+    .is-focused,
+    .is-dragging,
+    [data-nb-tiny="yes"]
+  )
+  > .canvas-node-container {
+  rotate: var(--nb-tilt);
+}
+.nb-on
+  .canvas-node[data-nb-paper]:not(.is-editing)
+  > .canvas-node-container
+  > .canvas-node-content {
+  color: var(--nb-ink);
+  background-color: transparent;
+}
+.nb-on
+  [data-nb-paper]:not(.is-editing)
+  > .canvas-node-container
+  .markdown-preview-view {
+  color: var(--nb-ink);
+  background: transparent;
+  font-family: var(--nb-font);
+  --font-text: var(--nb-font);
+  --font-text-theme: var(--nb-font);
+  --p-spacing: 0.76em;
+  --line-height-normal: 1.38;
+  line-height: 1.38;
+}
+.nb-on
+  [data-nb-paper]:not(.is-editing)
+  > .canvas-node-container
+  .markdown-preview-view
+  :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--nb-head);
+  line-height: 1.14;
+  letter-spacing: -0.025em;
+  color: var(--nb-ink);
+  margin-block-end: 0.34em;
+}
+.nb-on
+  [data-nb-paper="news"]:not(.is-editing)
+  > .canvas-node-container
+  .markdown-preview-view
+  :is(h1, h2, h3) {
+  font-weight: 800;
+  border-bottom: 1px solid #2f1e1680;
+  padding-bottom: 0.13em;
+}
+.nb-on
+  .canvas-node[data-nb-paper="news"]:not(.is-editing, .is-selected, .is-focused)
+  > .canvas-node-container {
+  clip-path: polygon(
+    0 1%,
+    12% 0,
+    23% 1%,
+    25% 0,
+    67% 0,
+    68% 1%,
+    82% 0,
+    100% 1%,
+    99.5% 29%,
+    100% 31%,
+    100% 79%,
+    99.4% 80%,
+    100% 99.3%,
+    95% 100%,
+    90% 99%,
+    88% 100%,
+    70% 99%,
+    69% 100%,
+    44% 99.2%,
+    41% 100%,
+    38% 99%,
+    27% 100%,
+    22% 99%,
+    16% 100%,
+    2% 99.5%,
+    0 100%,
+    0.4% 78%,
+    0 74%,
+    0.6% 52%,
+    0 50%
+  );
+}
+.nb-on
+  .canvas-node[data-nb-paper="news"]:not(
+    .is-editing,
+    .is-selected,
+    .is-focused
+  ) {
+  filter: drop-shadow(2px 5px 2px #19090896);
+}
+.nb-on
+  .canvas-node[data-nb-paper="photo"]:not(.is-editing)
+  > .canvas-node-container {
+  padding: 9px 9px 23px;
+}
+.nb-on
+  .canvas-node[data-nb-paper="photo"]
+  .canvas-node-content
+  :is(img, video) {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: sepia(0.14) contrast(1.05);
+}
+.nb-on
+  .canvas-node[data-nb-paper="photo"]:not(.is-editing)
+  > .canvas-node-container
+  > .canvas-node-content.image-embed {
+  background: #271d1a;
+}
+.nb-on
+  .canvas-node[data-nb-paper]:is(.is-selected, .is-focused):not(.is-editing)
+  > .canvas-node-container {
+  box-shadow:
+    0 0 0 2px #35201a,
+    0 0 0 5px var(--nb-selection, #ffe295),
+    3px 9px 10px #140b0cad;
+}
+.nb-on
+  .canvas-node[data-nb-paper].is-themed:not(.is-editing)
+  > .canvas-node-container::before {
+  content: "";
+  position: absolute;
+  right: 9px;
+  top: 0;
+  width: 27px;
+  height: 6px;
+  background: var(--canvas-color);
+  box-shadow: 0 1px #48200e40;
+  z-index: 2;
+  pointer-events: none;
+}
+.nb-on
+  .canvas-node[data-nb-paper]:not(.is-editing, [data-nb-tiny="yes"])
+  > .canvas-node-container::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: var(--nb-corner);
+  height: var(--nb-corner);
+  background: linear-gradient(
+    -45deg,
+    #96552486 0%,
+    #85411f68 47%,
+    #fff7c599 49%,
+    #fff5bcbd 61%,
+    #e6b9609e 100%
+  );
+  clip-path: polygon(0 100%, 100% 0, 100% 100%);
+  pointer-events: none;
+}
+.nb-on
+  .canvas-node[data-nb-paper]:not(.is-editing, [data-nb-linked="yes"])::after {
+  content: "";
+  position: absolute;
+  left: var(--nb-offset);
+  top: -10px;
+  width: 25px;
+  height: 25px;
+  pointer-events: none;
+  z-index: 2;
+  transform: translateX(-50%);
+  image-rendering: pixelated;
+  background: var(--nb-pin) center/contain no-repeat;
+  filter: drop-shadow(2px 3px 1px #47191b42);
+}
+.nb-on .canvas-node[data-nb-fasten="gold"] {
+  --nb-pin: var(--nb-gold);
+}
+.nb-on .canvas-node[data-nb-fasten="blue"] {
+  --nb-pin: var(--nb-blue);
+}
+.nb-on
+  .canvas-node[data-nb-fasten="clip"]:not(
+    .is-editing,
+    [data-nb-linked="yes"]
+  )::after {
+  left: 13%;
+  top: -9px;
+  width: 19px;
+  height: 40px;
+  rotate: -9deg;
+  background-image: var(--nb-clip);
+}
+.nb-on
+  .canvas-node[data-nb-fasten="tape"]:not(
+    .is-editing,
+    [data-nb-linked="yes"]
+  )::after {
+  width: min(42%, 98px);
+  height: 22px;
+  rotate: var(--nb-tape-tilt);
+  background: var(--nb-paper), linear-gradient(#ffe49fbf, #d2ac70bd);
+  border-block: 1px solid #f3d9a782;
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    98% 20%,
+    100% 30%,
+    98% 43%,
+    100% 68%,
+    98% 80%,
+    100% 100%,
+    0 100%,
+    2% 72%,
+    0 52%,
+    2% 26%
+  );
+}
+.nb-on .canvas-node[data-nb-tiny="yes"]:not(.is-editing)::after {
+  scale: 0.68;
+  top: -12px;
+}
+.nb-on .canvas-node[data-nb-tiny="yes"] {
+  --nb-rule: linear-gradient(transparent, transparent);
+}
+.nb-on .canvas-node-label {
+  color: var(--nb-caption, #ffe4ad);
+  text-shadow: 1px 2px 1px #1f1014;
+  font-family: var(--nb-type);
+}
+.nb-on .canvas-node-group > .canvas-node-container {
+  border: 2px dashed var(--nb-group, #f7cc8175);
+  border-radius: 3px;
+  box-shadow: none;
+  background-color: #21101512;
+}
+.nb-on .canvas-node-group.is-themed > .canvas-node-container {
+  border-color: color-mix(in srgb, var(--canvas-color) 76%, #ffe8b4);
+}
+.nb-on .canvas-node-group.is-selected > .canvas-node-container {
+  box-shadow: 0 0 0 3px #ffd78c;
+}
+.nb-on .canvas-node-group .canvas-group-label:not([contenteditable="true"]) {
+  font-family: var(--nb-type);
+  font-weight: bold;
+  font-size: 1.12em;
+  color: var(--nb-group-ink, #321a12) !important;
+  background: var(--nb-group-tag, #deb872);
+  box-shadow: 2px 3px 0 #1a090d85;
+  border-radius: 1px;
+  padding: 5px 12px;
+}
+.nb-on
+  .canvas-node-group.is-themed
+  .canvas-group-label:not([contenteditable="true"]) {
+  background: color-mix(in srgb, var(--canvas-color) 34%, #f0ce92);
+}
+/* The native edge remains draggable. Only its CSS geometry changes. */
+.nb-on
+  .canvas-edges
+  g[data-nb-wire="taut"]
+  > :is(.canvas-display-path, .canvas-interaction-path, .nb-fibre) {
+  d: var(--nb-strand);
+}
+.nb-on .canvas-edges g[data-nb-wire] > .canvas-display-path {
+  stroke: #9d1720;
+  stroke-width: 4.7px;
+  stroke-linecap: round;
+  filter: drop-shadow(1px 2px 0 #240e16aa) drop-shadow(0 3px 2px #220c0d80);
+}
+.nb-on .canvas-edges g[data-nb-wire] > .nb-fibre {
+  fill: none;
+  stroke: #ff6550;
+  stroke-width: 1.7px;
+  stroke-linecap: round;
+  stroke-dasharray: 4 1.5;
+  pointer-events: none;
+}
+.nb-on
+  .canvas-edges
+  g[data-nb-wire]:is(.is-focused, .is-selected, :hover)
+  > .canvas-display-path {
+  stroke: #e93324;
+  stroke-width: 6px;
+}
+.nb-on
+  .canvas-edges
+  g[data-nb-wire]:is(.is-focused, .is-selected, :hover)
+  > .nb-fibre {
+  stroke: #fff1b1;
+}
+.nb-on .canvas-edges [data-nb-ends="pins"] .canvas-path-end {
+  visibility: hidden;
+}
+.nb-on .canvas-edges [data-nb-ends] .canvas-path-end {
+  fill: #f4cb83;
+  stroke: #4e221d;
+}
+.nb-on .canvas > .nb-pins {
+  pointer-events: none;
+  z-index: 2147480000;
+}
+.nb-on .nb-tack,
+.nb-on .nb-direction {
+  transform: var(--nb-position);
+  pointer-events: none;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+}
+.nb-on .nb-tack::before {
+  content: "";
+  position: absolute;
+  left: -9px;
+  top: -16px;
+  width: 25px;
+  height: 25px;
+  background: var(--nb-red) center/contain no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(1px 3px 1px #4511136e);
+}
+.nb-on .nb-direction:not([hidden])::before {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  top: -5px;
+  left: -6px;
+  transform: rotate(45deg);
+  border: solid var(--nb-arrow, #ffd58a);
+  border-width: 3px 3px 0 0;
+  filter: drop-shadow(1px 1px 0 #51161c);
+}
+.nb-on .canvas-path-label-wrapper {
+  translate: var(--nb-lx, 0px) var(--nb-ly, 0px);
+}
+.nb-on .canvas-path-label:not(.is-editing) {
+  font-family: var(--nb-type);
+  font-weight: 600;
+  color: var(--nb-tag-ink, #392016);
+  background: var(--nb-tag, #f3dba7);
+  box-shadow: 1px 2px 0 #24101485;
+  border-radius: 0;
+  padding: 0.17em 0.56em;
+  rotate: -1deg;
+}
+.nb-on .canvas-control-group,
+.nb-on .canvas-card-menu {
+  border-radius: 3px;
+  background: var(--nb-panel, #282127);
+  box-shadow:
+    0 1px 0 #c88d5485 inset,
+    0 3px 0 #150d16ab,
+    2px 6px 9px #2411116b;
+  border: 1px solid #100c14;
+}
+.nb-on .canvas-control-group > .canvas-control-item,
+.nb-on .canvas-card-menu .canvas-card-menu-button {
+  background: transparent;
+  color: var(--nb-button, #ebc58b);
+  border-color: var(--nb-border, #514039);
+}
+.nb-on .canvas-control-group > .canvas-control-item:hover,
+.nb-on .canvas-card-menu .canvas-card-menu-button:hover {
+  background: var(--nb-hover, #4d3630);
+  color: var(--nb-highlight, #ffdf8d);
+}
+.nb-on .canvas-card-menu .canvas-card-menu-button svg {
+  fill: #2e2426;
+}
+.nb-on
+  .canvas-control-group
+  > .canvas-control-item:is(
+    .is-active,
+    [data-toggled="true"],
+    [aria-pressed="true"]
+  ) {
+  color: var(--nb-active, #ffd06d);
+  background: var(--nb-pressed, #614032);
+}
+.canvas-wrapper .nb-command > button.canvas-control-item {
+  margin: 0;
+  padding: var(--size-4-2, 8px);
+}
+.nb-on.is-screenshotting :is(.nb-foreground, .nb-lamp, .nb-ambient) {
+  display: none;
+}
+
+.nb-on .nb-tack[hidden],
+.nb-on .nb-direction[hidden] {
+  display: none;
+}
+.nb-on .canvas-edges g[data-nb-colored="yes"] > .canvas-display-path {
+  stroke: color-mix(in srgb, var(--canvas-color) 78%, #221111);
+}
+.nb-on .canvas-edges g[data-nb-colored="yes"] > .nb-fibre {
+  stroke: color-mix(in srgb, var(--canvas-color) 66%, #ffead0);
+}
+.nb-on .canvas-edges [data-nb-colored="yes"] .canvas-path-end {
+  fill: var(--canvas-color);
+}
+.canvas-wrapper .nb-command > button.canvas-control-item:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+
+/* The fixture and paper stay in place when the bulb goes out. */
+.canvas-wrapper .nb-command > button[hidden] {
+  display: none;
+}
+.nb-on.nb-darkroom .nb-dust {
+  opacity: 0.24;
+}
+.nb-on.nb-darkroom .nb-foreground {
+  background: radial-gradient(
+    ellipse 75% 85% at 50% 45%,
+    #0a0c1814 18%,
+    #090b1933 78%,
+    #0707127a
+  );
+}
+.canvas-wrapper.nb-on[data-nb-theme="midnight"] {
+  background: #0c1628;
+  --nb-dust-rgb: 170, 234, 255;
+  --nb-bulb-core: #e8ffffed;
+  --nb-glare: #8edbeaaa;
+  --nb-halo: #45acde61;
+  --nb-pool: #49c9e335;
+  --nb-caption: #c7efff;
+  --nb-group: #b1e6f988;
+  --nb-tag-ink: #0d233f;
+  --nb-group-ink: #10233b;
+  --nb-group-tag: #91c9db;
+  --nb-tag: #c5e3ef;
+  --nb-selection: #9af4ff;
+  --nb-arrow: #95efff;
+  --nb-panel: #111f33;
+  --nb-button: #9ed5e4;
+  --nb-border: #2e4658;
+  --nb-hover: #234866;
+  --nb-highlight: #cef8ff;
+  --nb-active: #c3f6ff;
+  --nb-pressed: #1e5166;
+}
+.nb-on[data-nb-theme="midnight"] [data-nb-paper] {
+  --nb-sheet: #d3e2e8;
+  --nb-ink: #12263b;
+}
+.nb-on[data-nb-theme="midnight"] [data-nb-paper="memo"] {
+  --nb-sheet: #8bd1ea;
+}
+.nb-on[data-nb-theme="midnight"] [data-nb-paper="rose"] {
+  --nb-sheet: #c8b7ed;
+}
+.nb-on[data-nb-theme="midnight"] [data-nb-paper="mint"] {
+  --nb-sheet: #99e2cc;
+}
+.nb-on[data-nb-theme="midnight"] [data-nb-paper="news"] {
+  --nb-sheet: #b3c9d6;
+}
+.nb-on[data-nb-theme="midnight"] [data-nb-paper="slip"] {
+  --nb-sheet: #b5c6e7;
+}
+.nb-on[data-nb-theme="midnight"] [data-nb-paper="photo"] {
+  --nb-sheet: #e4e6eb;
+}
+.nb-on[data-nb-theme="midnight"]
+  .canvas-node[data-nb-paper]:not(.is-editing)
+  > .canvas-node-container {
+  --text-muted: #344967;
+  --text-faint: #3e5069;
+  --text-accent: #1e3770;
+  --text-accent-hover: #11295c;
+  --link-color: #163887;
+  --link-external-color: #163887;
+  --link-unresolved-color: #473275;
+  --link-color-hover: #0f2358;
+  --code-normal: #172f57;
+  --code-background: #0c2a5a17;
+  --background-primary-alt: #94aecf;
+  --background-secondary: #adc5e0;
+  --blockquote-border-color: #386395;
+  --text-highlight-bg: #feca6296;
+  --text-selection: #4283b670;
+}
+.nb-on[data-nb-theme="midnight"]
+  .canvas-node[data-nb-paper="photo"]
+  .canvas-node-content
+  img {
+  filter: contrast(1.09) saturate(0.8) hue-rotate(11deg);
+}
+.nb-on[data-nb-theme="midnight"] .canvas-node[data-nb-fasten="tape"]::after,
+.nb-on[data-nb-theme="midnight"]
+  .canvas-node[data-nb-paper]
+  > .canvas-node-container::after {
+  filter: grayscale(0.85) hue-rotate(160deg);
+}
+
+.canvas-wrapper.nb-on[data-nb-theme="monochrome"] {
+  background: #181818;
+  --nb-dust-rgb: 242, 242, 242;
+  --nb-bulb-core: #ffffffee;
+  --nb-glare: #eaeaeaa6;
+  --nb-halo: #dddddd4f;
+  --nb-pool: #cccccc35;
+  --nb-caption: #ededed;
+  --nb-group: #ececec88;
+  --nb-tag-ink: #181818;
+  --nb-group-ink: #181818;
+  --nb-group-tag: #c3c3c3;
+  --nb-tag: #dedede;
+  --nb-selection: #ffffff;
+  --nb-arrow: #ffffff;
+  --nb-panel: #1e1e1e;
+  --nb-button: #dedede;
+  --nb-border: #444444;
+  --nb-hover: #383838;
+  --nb-highlight: #ffffff;
+  --nb-active: #ffffff;
+  --nb-pressed: #505050;
+}
+.nb-on[data-nb-theme="monochrome"] .nb-foreground {
+  filter: grayscale(1);
+}
+.nb-on[data-nb-theme="monochrome"]
+  .canvas-node[data-nb-paper]:not(.is-editing)
+  > .canvas-node-container {
+  filter: grayscale(1) contrast(1.04);
+}
+.nb-on[data-nb-theme="monochrome"]
+  .canvas-node[data-nb-fasten]:not([data-nb-fasten="red"])::after {
+  filter: drop-shadow(2px 3px 1px #0005) grayscale(1);
+}
+
+/* Let the paper go dark with the room. Keep full light while reading a selection. */
+.nb-on.nb-darkroom
+  .canvas-node[data-nb-paper]:not(
+    .is-editing,
+    .is-selected,
+    .is-focused,
+    :focus-within
+  )
+  > .canvas-node-container {
+  filter: saturate(0.68) brightness(0.77) contrast(1.09);
+}
+.nb-on.nb-darkroom[data-nb-theme="monochrome"]
+  .canvas-node[data-nb-paper]:not(
+    .is-editing,
+    .is-selected,
+    .is-focused,
+    :focus-within
+  )
+  > .canvas-node-container {
+  filter: grayscale(1) brightness(0.77) contrast(1.09);
+}
+.nb-on.nb-darkroom .canvas-path-label:not(.is-editing),
+.nb-on.nb-darkroom
+  .canvas-node-group
+  .canvas-group-label:not([contenteditable="true"]) {
+  filter: brightness(0.8);
+}
+
+/* Two 8.4-second plumes, offset by 140 seconds. */
+.nb-on .nb-smoke {
+  pointer-events: none;
+  position: absolute;
+  bottom: 0;
+  right: 3%;
+  width: min(22%, 255px);
+  height: min(66%, 510px);
+  opacity: 0.9;
+}
+.nb-on.nb-darkroom .nb-smoke {
+  opacity: 0.7;
+}
+.nb-on .nb-wisp {
+  display: block;
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  height: 100%;
+  width: auto;
+  max-width: none;
+  image-rendering: pixelated;
+  opacity: 0;
+  transform-origin: 50% 100%;
+  animation: nb-smoke-rise 280s linear 1.5s infinite;
+}
+.nb-on .nb-wisp:nth-child(2) {
+  height: 88%;
+  animation-delay: 141.5s;
+}
+@keyframes nb-smoke-rise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 78%);
+    animation-timing-function: steps(16);
+  }
+  0.7% {
+    opacity: 0.88;
+    transform: translate(-51%, 42%);
+    animation-timing-function: steps(22);
+  }
+  1.4% {
+    opacity: 1;
+    transform: translate(-48%, 12%);
+    animation-timing-function: steps(23);
+  }
+  2.2% {
+    opacity: 0.66;
+    transform: translate(-53%, 3%);
+    animation-timing-function: steps(20);
+  }
+  3%,
+  100% {
+    opacity: 0;
+    transform: translate(-59%, 0%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nb-on .nb-wisp {
+    display: none;
+    animation: none;
+  }
+}

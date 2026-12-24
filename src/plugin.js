@@ -1,0 +1,421 @@
+const DEFAULTS = {
+  all: true,
+  theme: "amber",
+  tilt: true,
+  lamp: true,
+  dust: true,
+  smoke: true,
+  brightness: 88,
+};
+const strings = {
+  en: {
+    all: "Style all canvases",
+    allHint:
+      "Use the lamp button to override this setting for the current canvas.",
+    theme: "Board theme",
+    themeHint: "Change the palette for every styled canvas in this vault.",
+    themes: { amber: "Amber", midnight: "Midnight", monochrome: "Monochrome" },
+    cycle: "Switch to the next board theme",
+    lamp: "Lamp light",
+    lampHint:
+      "Turn off the light on all boards. The hanging shade stays in place.",
+    lightOn: "Turn on the light on all boards",
+    lightOff: "Turn off the light on all boards",
+    brightness: "Lamp brightness",
+    smoke: "Pixel smoke",
+    smokeHint:
+      "Occasional wisps rise from below the board. Reduced motion hides them.",
+    dust: "Dust motes",
+    dustHint: "Motes stay still when your system prefers reduced motion.",
+    tilt: "Tilt the paper",
+    tiltHint: "Selecting or editing a card straightens it.",
+    resetTitle: "Per-canvas settings",
+    resetHint:
+      "Clear all individual overrides and restore the original mix of paper styles.",
+    reset: "Reset",
+    toggle: "Toggle the detective board for this canvas",
+    shuffle: "Shuffle paper styles",
+    light: "Toggle the lamp",
+    saveError: "Could not save your preferences.",
+    loadError:
+      "Could not read settings. Your saved preferences have been preserved.",
+    renderError:
+      "The Canvas layout is not supported. The original view is still available.",
+    button: "Noir Board appearance",
+    enable: "Enable Noir Board",
+    disable: "Return to standard Canvas",
+  },
+  ru: {
+    all: "Оформлять все доски",
+    allHint: "Кнопкой с лампой можно сделать исключение для открытой доски.",
+    theme: "Тема доски",
+    themeHint: "Меняет палитру всех оформленных досок в этом хранилище.",
+    themes: { amber: "Янтарь", midnight: "Полночь", monochrome: "Монохром" },
+    cycle: "Переключить тему доски",
+    lamp: "Свет лампы",
+    lampHint: "Свет можно погасить на всех досках. Плафон останется на месте.",
+    lightOn: "Включить свет на всех досках",
+    lightOff: "Погасить свет на всех досках",
+    brightness: "Яркость лампы",
+    smoke: "Пиксельный дым",
+    smokeHint:
+      "Иногда снизу поднимается струйка дыма. При уменьшении движения дым скрыт.",
+    dust: "Пылинки в воздухе",
+    dustHint:
+      "Анимация останавливается, если в системе включено уменьшение движения.",
+    tilt: "Наклонять бумагу",
+    tiltHint: "Карточка выпрямляется при выборе и редактировании.",
+    resetTitle: "Исключения и стили досок",
+    resetHint:
+      "Вернуть общее оформление и исходное распределение бумаги на всех досках.",
+    reset: "Сбросить",
+    toggle: "Переключить оформление этой доски",
+    shuffle: "Перемешать стили карточек",
+    light: "Включить или выключить лампу",
+    saveError: "Не удалось сохранить настройки.",
+    loadError:
+      "Не удалось прочитать настройки. Сохранённые параметры остались без изменений.",
+    renderError:
+      "Эта версия Canvas не поддерживается. Обычная доска по-прежнему доступна.",
+    button: "Оформление Noir Board",
+    enable: "Включить Noir Board",
+    disable: "Вернуть обычный Canvas",
+  },
+};
+const themes = Object.keys(strings.en.themes);
+const readSettings = function (saved) {
+  const settings = { ...DEFAULTS, boards: Object.create(null) };
+  for (const field of ["all", "lamp", "dust", "smoke", "tilt"]) {
+    if (typeof saved?.[field] === "boolean") settings[field] = saved[field];
+  }
+  if (themes.includes(saved?.theme)) settings.theme = saved.theme;
+  if (Number.isFinite(saved?.brightness))
+    settings.brightness = clamp(saved.brightness, 25, 125);
+  for (const [path, val] of Object.entries(saved?.boards ?? {})) {
+    if (!path.endsWith(".canvas") || !val || typeof val !== "object") continue;
+    const record = {};
+    if (typeof val.enabled === "boolean") record.enabled = val.enabled;
+    if (Number.isSafeInteger(val.seed) && val.seed > 0) record.seed = val.seed;
+    if (Object.keys(record).length) settings.boards[path] = record;
+  }
+  return settings;
+};
+class NoirSettings extends PluginSettingTab {
+  constructor(app, plugin) {
+    super(app, plugin);
+    this.plugin = plugin;
+  }
+  getSettingDefinitions() {
+    const t = this.plugin.strings;
+    const toggle = (key) => ({
+      name: t[key],
+      desc: t[key + "Hint"],
+      control: { type: "toggle", key, defaultValue: DEFAULTS[key] },
+    });
+    return [
+      toggle("all"),
+      {
+        name: t.theme,
+        desc: t.themeHint,
+        control: {
+          type: "dropdown",
+          key: "theme",
+          options: t.themes,
+          defaultValue: DEFAULTS.theme,
+        },
+      },
+      toggle("lamp"),
+      {
+        name: t.brightness,
+        control: {
+          type: "slider",
+          key: "brightness",
+          min: 25,
+          max: 125,
+          step: 1,
+          disabled: () => !this.plugin.settings.lamp,
+          defaultValue: DEFAULTS.brightness,
+          displayFormat: (v) => v + "%",
+        },
+      },
+      toggle("dust"),
+      toggle("smoke"),
+      toggle("tilt"),
+      {
+        name: t.resetTitle,
+        desc: t.resetHint,
+        render: (setting) => {
+          setting.addButton((b) =>
+            b.setButtonText(t.reset).onClick(async () => {
+              this.plugin.settings.boards = Object.create(null);
+              await this.plugin.update();
+            }),
+          );
+        },
+      },
+    ];
+  }
+  async setControlValue(key, value) {
+    if (key === "theme") {
+      if (!themes.includes(value)) return;
+      this.plugin.settings.theme = value;
+      await this.plugin.update();
+      return;
+    }
+    if (key === "brightness") {
+      this.plugin.adjustLight(clamp(Number(value) || 88, 25, 125));
+      return;
+    }
+    if (
+      !["all", "lamp", "dust", "smoke", "tilt"].includes(key) ||
+      typeof value !== "boolean"
+    )
+      return;
+    this.plugin.settings[key] = value;
+    if (key === "lamp") this.update();
+    await this.plugin.update();
+  }
+}
+class NoirBoard extends ObsidianPlugin {
+  async onload() {
+    this.alive = true;
+    this.views = new Map();
+    this.timer = null;
+    this.slider = null;
+    this.strings = /^ru(?:-|$)/i.test(getLanguage()) ? strings.ru : strings.en;
+    let saved;
+    try {
+      saved = await this.loadData();
+    } catch {
+      new Notice("Noir Board — " + this.strings.loadError);
+      return;
+    }
+    if (!this.alive) return;
+    this.settings = readSettings(saved);
+    this.addSettingTab(new NoirSettings(this.app, this));
+    const ws = this.app.workspace;
+    const command = (id, act, requireScene = false) =>
+      this.addCommand({
+        id,
+        name: this.strings[id],
+        checkCallback: (checking) => {
+          const view = ws.getActiveViewOfType(FileView);
+          if (
+            view?.getViewType() !== "canvas" ||
+            !view.file ||
+            (requireScene && !this.enabled(view.file.path))
+          )
+            return false;
+          if (!checking) act(view);
+          return true;
+        },
+      });
+    command("toggle", (v) => this.toggle(v));
+    command("light", () => this.toggleLight(), true);
+    command(
+      "shuffle",
+      (v) => {
+        const item = this.record(v.file.path);
+        item.seed = ((item.seed || 0) + 1) >>> 0;
+        void this.update();
+      },
+      true,
+    );
+    command(
+      "cycle",
+      () => {
+        this.settings.theme =
+          themes[(themes.indexOf(this.settings.theme) + 1) % themes.length];
+        void this.update();
+      },
+      true,
+    );
+    for (const ev of [
+      "layout-change",
+      "active-leaf-change",
+      "file-open",
+      "window-open",
+      "window-close",
+    ])
+      this.registerEvent(ws.on(ev, () => this.queue()));
+    const move = (oldPath, path) => {
+      const map = this.settings.boards;
+      let changed = false;
+      for (const key of Object.keys(map))
+        if (key === oldPath || key.startsWith(oldPath + "/")) {
+          const next = path && path + key.slice(oldPath.length);
+          if (next === key) continue;
+          if (next?.endsWith(".canvas")) map[next] = map[key];
+          delete map[key];
+          changed = true;
+        }
+      if (changed) void this.persist();
+      if (changed || oldPath.endsWith(".canvas") || path?.endsWith(".canvas"))
+        this.queue();
+    };
+    this.registerEvent(
+      this.app.vault.on("rename", (file, old) => move(old, file.path)),
+    );
+    this.registerEvent(
+      this.app.vault.on("delete", (file) => move(file.path, null)),
+    );
+    ws.onLayoutReady(() => this.queue());
+  }
+  record(path) {
+    return this.settings.boards[path] ?? (this.settings.boards[path] = {});
+  }
+  enabled(path) {
+    return this.settings.boards[path]?.enabled ?? this.settings.all;
+  }
+  toggleLight() {
+    this.settings.lamp = !this.settings.lamp;
+    void this.update();
+  }
+  toggle(view) {
+    const path = view.file?.path;
+    if (!path) return;
+    const value = !this.enabled(path);
+    const item = this.record(path);
+    if (value === this.settings.all) delete item.enabled;
+    else item.enabled = value;
+    if (!Object.keys(item).length) delete this.settings.boards[path];
+    void this.update();
+  }
+  persist() {
+    this.pending = (this.pending || Promise.resolve())
+      .then(() => this.saveData(this.settings))
+      .catch(() => {
+        new Notice("Noir Board — " + this.strings.saveError);
+      });
+    return this.pending;
+  }
+  adjustLight(value) {
+    this.settings.brightness = value;
+    if (this.slider !== null) window.clearTimeout(this.slider);
+    this.slider = window.setTimeout(() => {
+      this.slider = null;
+      void this.update();
+    }, 140);
+  }
+  update() {
+    if (this.slider !== null) {
+      window.clearTimeout(this.slider);
+      this.slider = null;
+    }
+    this.refresh(true);
+    return this.persist();
+  }
+  queue() {
+    if (!this.alive || this.timer !== null) return;
+    this.timer = window.setTimeout(() => {
+      this.timer = null;
+      this.refresh(false);
+    }, 42);
+  }
+  release(view, item) {
+    item.button.remove();
+    this.views.delete(view);
+    item.scene?.destroy();
+  }
+  refresh(force) {
+    if (!this.alive) return;
+    const leaves = this.app.workspace.getLeavesOfType("canvas");
+    const active = new Set(leaves.map((l) => l.view));
+    for (const [view, item] of this.views)
+      if (
+        !active.has(view) ||
+        item.wrap !== view.canvas?.wrapperEl ||
+        item.canvas !== view.canvas ||
+        item.surface !== view.canvas?.canvasEl ||
+        item.win !== item.wrap.ownerDocument.defaultView ||
+        !item.wrap.contains(item.button) ||
+        !view.file
+      )
+        this.release(view, item);
+    for (const view of active) {
+      try {
+        this.refreshView(view, force);
+      } catch {
+        const item = this.views.get(view);
+        if (item) this.release(view, item);
+        if (!this.warned) {
+          this.warned = true;
+          new Notice("Noir Board — " + this.strings.renderError);
+        }
+      }
+    }
+  }
+  refreshView(view, force) {
+    const c = view.canvas,
+      w = c?.wrapperEl,
+      path = view.file?.path;
+    if (!w || !path || !c.nodes?.values || !c.canvasEl) return;
+    let item = this.views.get(view);
+    if (!item) {
+      const panel = w.querySelector(":scope > .canvas-controls");
+      if (!panel) return;
+      const button = w.ownerDocument.createElement("div");
+      button.className = "canvas-control-group nb-command";
+      const addControl = (label, action) => {
+        const el = button.appendChild(w.ownerDocument.createElement("button"));
+        el.className = "canvas-control-item";
+        el.type = "button";
+        el.setAttribute("aria-label", label);
+        el.setAttribute("data-tooltip-position", "left");
+        el.addEventListener("pointerdown", (event) => event.stopPropagation());
+        el.addEventListener("click", (event) => {
+          event.stopPropagation();
+          action();
+        });
+        return el;
+      };
+      const control = addControl(this.strings.button, () => this.toggle(view));
+      setIcon(control, "lamp-ceiling");
+      const light = addControl(this.strings.lamp, () => this.toggleLight());
+      panel.prepend(button);
+      item = {
+        wrap: w,
+        button,
+        control,
+        light,
+        scene: null,
+        win: w.ownerDocument.defaultView,
+        canvas: c,
+        surface: c.canvasEl,
+      };
+      this.views.set(view, item);
+    }
+    const on = this.enabled(path),
+      seed = this.settings.boards[path]?.seed || 0;
+    item.control.title = on ? this.strings.disable : this.strings.enable;
+    item.control.setAttribute("aria-pressed", String(on));
+    item.light.hidden = !on;
+    if (
+      on &&
+      item.light.getAttribute("aria-pressed") !== String(this.settings.lamp)
+    ) {
+      const lit = this.settings.lamp;
+      setIcon(item.light, lit ? "lightbulb" : "lightbulb-off");
+      item.light.title = lit ? this.strings.lightOff : this.strings.lightOn;
+      item.light.setAttribute("aria-pressed", String(lit));
+    }
+    if (!on) {
+      item.scene?.destroy();
+      item.scene = null;
+    } else if (!item.scene) item.scene = new Scene(c, this.settings, seed);
+    else if (force || item.scene.seed !== seed || item.path !== path)
+      item.scene.apply(this.settings, seed);
+    else item.scene.schedule();
+    item.path = path;
+  }
+  onunload() {
+    this.alive = false;
+    window.clearTimeout(this.timer);
+    if (this.slider !== null) {
+      window.clearTimeout(this.slider);
+      void this.persist();
+    }
+    for (const [view, item] of this.views) this.release(view, item);
+  }
+}
+module.exports = NoirBoard;

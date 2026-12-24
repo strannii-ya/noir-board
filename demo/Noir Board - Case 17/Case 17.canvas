@@ -1,0 +1,177 @@
+{
+  "nodes": [
+    {
+      "id": "4af1c391d7b00101",
+      "type": "file",
+      "x": 118,
+      "y": 116,
+      "width": 354,
+      "height": 222,
+      "file": "Noir Board - Case 17/Harbour.png"
+    },
+    {
+      "id": "4af1c391d7b00117",
+      "type": "text",
+      "x": 569,
+      "y": 156,
+      "width": 322,
+      "height": 190,
+      "text": "# The light went out\n\n**Nov 14.** The keeper vanished. Inside the lighthouse, police found hot coffee and two tickets for the last ferry."
+    },
+    {
+      "id": "4af1c391d7b0011a",
+      "type": "file",
+      "x": 1042,
+      "y": 109,
+      "width": 224,
+      "height": 255,
+      "file": "Noir Board - Case 17/Witness.png"
+    },
+    {
+      "id": "4af1c391d7b0011b",
+      "type": "text",
+      "x": 85,
+      "y": 432,
+      "width": 302,
+      "height": 173,
+      "text": "## Watch log\n\n22:50 — Light goes out\n23:10 — Ferry departs\n23:17 — Keeper calls"
+    },
+    {
+      "id": "4af1c391d7b00128",
+      "type": "text",
+      "x": 550,
+      "y": 449,
+      "width": 303,
+      "height": 167,
+      "text": "## Who called at 23:17?\n\nThe phone line has been dead since October."
+    },
+    {
+      "id": "4af1c391d7b001bb",
+      "type": "text",
+      "x": 1030,
+      "y": 459,
+      "width": 307,
+      "height": 164,
+      "text": "## Witness statement\n\n“She knew my name. I had never seen her before.”"
+    },
+    {
+      "id": "4af1c391d7b001cf",
+      "type": "text",
+      "x": 250,
+      "y": 695,
+      "width": 264,
+      "height": 114,
+      "text": "### Locker 14\n\nKey sewn into coat lining."
+    },
+    {
+      "id": "4af1c391d7b00243",
+      "type": "text",
+      "x": 755,
+      "y": 673,
+      "width": 324,
+      "height": 121,
+      "text": "### Check at daybreak\n\nWho bought the other ticket?"
+    }
+  ],
+  "edges": [
+    {
+      "id": "4af1c391d7b00244",
+      "fromNode": "4af1c391d7b00101",
+      "toNode": "4af1c391d7b00117",
+      "fromSide": "right",
+      "toSide": "left",
+      "toEnd": "none"
+    },
+    {
+      "id": "4af1c391d7b00245",
+      "fromNode": "4af1c391d7b00101",
+      "toNode": "4af1c391d7b0011b",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "toEnd": "none"
+    },
+    {
+      "id": "4af1c391d7b00246",
+      "fromNode": "4af1c391d7b00101",
+      "toNode": "4af1c391d7b00128",
+      "fromSide": "bottom",
+      "toSide": "left",
+      "toEnd": "none"
+    },
+    {
+      "id": "4af1c391d7b00247",
+      "fromNode": "4af1c391d7b00117",
+      "toNode": "4af1c391d7b0011a",
+      "fromSide": "right",
+      "toSide": "left",
+      "toEnd": "none",
+      "label": "saw"
+    },
+    {
+      "id": "4af1c391d7b00248",
+      "fromNode": "4af1c391d7b00117",
+      "toNode": "4af1c391d7b00128",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "toEnd": "none"
+    },
+    {
+      "id": "4af1c391d7b00249",
+      "fromNode": "4af1c391d7b0011a",
+      "toNode": "4af1c391d7b001bb",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "toEnd": "none"
+    },
+    {
+      "id": "4af1c391d7b0024a",
+      "fromNode": "4af1c391d7b0011b",
+      "toNode": "4af1c391d7b00128",
+      "fromSide": "right",
+      "toSide": "left",
+      "toEnd": "arrow",
+      "label": "7 min"
+    },
+    {
+      "id": "4af1c391d7b0024b",
+      "fromNode": "4af1c391d7b00128",
+      "toNode": "4af1c391d7b001bb",
+      "fromSide": "right",
+      "toSide": "left",
+      "toEnd": "none"
+    },
+    {
+      "id": "4af1c391d7b0024c",
+      "fromNode": "4af1c391d7b0011b",
+      "toNode": "4af1c391d7b001cf",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "toEnd": "none"
+    },
+    {
+      "id": "4af1c391d7b0024d",
+      "fromNode": "4af1c391d7b001cf",
+      "toNode": "4af1c391d7b00243",
+      "fromSide": "right",
+      "toSide": "left",
+      "toEnd": "arrow",
+      "label": "ferry"
+    },
+    {
+      "id": "4af1c391d7b0024e",
+      "fromNode": "4af1c391d7b001bb",
+      "toNode": "4af1c391d7b00243",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "toEnd": "none"
+    },
+    {
+      "id": "4af1c391d7b0024f",
+      "fromNode": "4af1c391d7b00128",
+      "toNode": "4af1c391d7b00243",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "toEnd": "none"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "id": "noir-board",
+  "name": "Noir Board",
+  "version": "1.1.0",
+  "minAppVersion": "1.15.1",
+  "description": "Turn Canvas into a pixel art detective board with paper notes, pinned photos, red threads, and a hanging lamp.",
+  "author": "strannii-ya",
+  "authorUrl": "https://github.com/strannii-ya",
+  "isDesktopOnly": true
+}

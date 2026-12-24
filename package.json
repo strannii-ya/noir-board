@@ -1,0 +1,14 @@
+{
+  "name": "noir-board",
+  "version": "1.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "A pixel art detective board for Obsidian Canvas.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/build.mjs && node --test tests/*.test.cjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
