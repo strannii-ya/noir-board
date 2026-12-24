@@ -1,3 +1,26 @@
+const SMOKE_INTERVAL_MS = 140_000;
+const FLICKER_INTERVAL_MS = 3 * SMOKE_INTERVAL_MS;
+const varyMs = (mean, spread) =>
+  mean + Math.round((2 * Math.random() - 1) * spread);
+// Sample once per episode so the filament, beam and dust stay in sync.
+// Each pair gives elapsed milliseconds and the fraction of light lost.
+const flickerPattern = function () {
+  const first = varyMs(84, 14);
+  const second = first + varyMs(108, 20);
+  const warm = second + varyMs(162, 26);
+  return [
+    [0, 0],
+    [18, 0.94],
+    [first, 0.94],
+    [first + 24, 0.13],
+    [second, 0.13],
+    [second + 16, 1],
+    [warm, 1],
+    [warm + 36, 0.38],
+    [warm + 96, 0.14],
+    [warm + varyMs(186, 19), 0],
+  ];
+};
 const TYPES = [
   "memo",
   "news",
@@ -107,6 +130,9 @@ class Scene {
     this.mobile = isMobileView(this.doc);
     this.cssPaths = !!this.win.CSS?.supports?.("d", 'path("M0 0 L1 1")');
     this.resizeTimer = null;
+    this.flickerTimer = null;
+    this.flickerRemaining = null;
+    this.flickerAnimations = [];
     this.papers = new Map();
     this.wires = new Map();
     this.links = new Map();
@@ -125,11 +151,15 @@ class Scene {
     const bg = (this.bg = make(this.wrap, "div", "nb-set"));
     this.wrap.insertBefore(bg, this.wrap.firstChild);
     this.cork = make(bg, "canvas", "nb-cork");
+    this.shadow = make(bg, "div", "nb-shadow");
     this.ambient = make(bg, "div", "nb-ambient");
     this.foreground = make(this.wrap, "div", "nb-foreground");
     this.dust = make(this.foreground, "div", "nb-dust");
     this.smoke = make(this.foreground, "div", "nb-smoke");
-    this.lamp = make(this.foreground, "canvas", "nb-lamp");
+    setVar(this.smoke, "--nb-plume-interval", SMOKE_INTERVAL_MS + "ms");
+    this.lamp = make(this.foreground, "div", "nb-lamp");
+    this.fixture = make(this.lamp, "canvas", "nb-fixture");
+    this.unlit = make(this.lamp, "canvas", "nb-unlit");
     // Keep the text accessible if a card is later panned underneath the fixture.
     this.pointer = (event) => {
       if (!this.lampWidth || event.pointerType === "touch") return;
@@ -183,16 +213,21 @@ class Scene {
         "marker-end",
       ],
     });
-    if (this.mobile) {
-      this.visibility = () => {
-        if (!this.doc.hidden) this.schedule(true);
-      };
-      this.doc.addEventListener("visibilitychange", this.visibility);
-      this.motion = this.win.matchMedia?.("(prefers-reduced-motion: reduce)");
-      this.onMotionChange = () => this.updateSmoke();
-      this.motion?.addEventListener?.("change", this.onMotionChange);
-    }
-    this.resize = new this.win.ResizeObserver(() => this.onResize());
+    this.visibility = () => {
+      this.updateFlicker();
+      if (this.mobile && !this.doc.hidden) this.schedule(true);
+    };
+    this.doc.addEventListener("visibilitychange", this.visibility);
+    this.motion = this.win.matchMedia?.("(prefers-reduced-motion: reduce)");
+    this.onMotionChange = () => {
+      this.updateSmoke();
+      this.updateFlicker();
+    };
+    this.motion?.addEventListener?.("change", this.onMotionChange);
+    this.resize = new this.win.ResizeObserver(() => {
+      this.updateFlicker();
+      this.onResize();
+    });
     this.resize.observe(this.wrap);
     this.apply(settings, seed);
   }
@@ -227,6 +262,7 @@ class Scene {
     this.wrap.classList.toggle("nb-static", !settings.dust);
     setVar(this.wrap, "--nb-bright", String(settings.brightness / 100));
     this.updateSmoke();
+    this.updateFlicker();
     if (paperChanged) this.sync();
     this.draw();
   }
@@ -239,6 +275,76 @@ class Scene {
     if (enabled)
       for (let i = 0; i < 2; i++)
         drawSmoke(make(this.smoke, "canvas", "nb-wisp"), i);
+  }
+  flickerEnabled() {
+    return (
+      !this.closed &&
+      this.settings.lamp &&
+      this.settings.flicker &&
+      !this.motion?.matches
+    );
+  }
+  canFlicker() {
+    return (
+      this.flickerEnabled() &&
+      !this.doc.hidden &&
+      this.wrap.clientWidth > 0 &&
+      this.wrap.clientHeight > 0
+    );
+  }
+  updateFlicker() {
+    if (!this.canFlicker()) {
+      // Pause the countdown while the tab or app is hidden. Never queue missed dips.
+      if (this.flickerTimer !== null) {
+        this.win.clearTimeout(this.flickerTimer);
+        this.flickerTimer = null;
+        const remaining = this.flickerDue - this.win.performance.now();
+        this.flickerRemaining = remaining > 0 ? remaining : null;
+      }
+      if (!this.flickerEnabled()) this.flickerRemaining = null;
+      for (const animation of this.flickerAnimations) animation.cancel();
+      this.flickerAnimations = [];
+      return;
+    }
+    if (this.flickerTimer !== null) return;
+    const delay = this.flickerRemaining ?? varyMs(FLICKER_INTERVAL_MS, 30_000);
+    this.flickerRemaining = null;
+    this.flickerDue = this.win.performance.now() + delay;
+    this.flickerTimer = this.win.setTimeout(() => {
+      this.flickerTimer = null;
+      this.updateFlicker();
+      this.flicker();
+    }, delay);
+  }
+  flicker() {
+    if (
+      !this.canFlicker() ||
+      this.flickerAnimations.length ||
+      this.wrap.classList.contains("is-screenshotting") ||
+      !this.unlit.animate
+    )
+      return;
+    // Animate only the light layers. The paper, cork texture and controls stay put.
+    const pattern = flickerPattern();
+    const duration = pattern[pattern.length - 1][0];
+    const fade = (element, depth) =>
+      element.animate(
+        pattern.map(([time, loss]) => ({
+          offset: time / duration,
+          opacity: depth > 0 ? loss * depth : 1 + loss * depth,
+          easing: "steps(3, end)",
+        })),
+        duration,
+      );
+    this.flickerAnimations = [
+      fade(this.unlit, 1),
+      fade(this.shadow, 1),
+      fade(this.ambient, -1),
+      fade(this.dust, -0.76),
+    ];
+    this.flickerAnimations[0].onfinish = () => {
+      this.flickerAnimations = [];
+    };
   }
   changed(changes) {
     if (this.closed || this.full) return;
@@ -396,8 +502,10 @@ class Scene {
       this.theme !== theme ||
       !!this.light !== !!light ||
       this.light === undefined
-    )
-      drawLamp(this.lamp, theme, this.settings.lamp);
+    ) {
+      drawLamp(this.fixture, theme, this.settings.lamp);
+      drawLamp(this.unlit, theme, false);
+    }
     if (resized || this.light !== light || this.theme !== theme) {
       paintBoard(
         this.cork,
@@ -733,6 +841,7 @@ class Scene {
   destroy() {
     if (this.closed) return;
     this.closed = true;
+    this.updateFlicker();
     this.observer?.disconnect();
     this.resize?.disconnect();
     if (this.resizeTimer !== null) this.win.clearTimeout(this.resizeTimer);

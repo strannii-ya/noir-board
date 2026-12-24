@@ -3,6 +3,7 @@ const DEFAULTS = {
   theme: "amber",
   tilt: true,
   lamp: true,
+  flicker: true,
   dust: true,
   smoke: true,
   brightness: 88,
@@ -26,6 +27,9 @@ const strings = {
     lightOn: "Turn on the light on all boards",
     lightOff: "Turn off the light on all boards",
     brightness: "Lamp brightness",
+    flicker: "Lamp flicker",
+    flickerHint:
+      "Roughly every seven minutes, the light dips twice in an uneven rhythm. Reduced motion keeps it steady.",
     smoke: "Pixel smoke",
     smokeHint:
       "Occasional wisps rise from below the board. Reduced motion hides them.",
@@ -70,6 +74,9 @@ const strings = {
     lightOn: "Включить свет на всех досках",
     lightOff: "Погасить свет на всех досках",
     brightness: "Яркость лампы",
+    flicker: "Мерцание лампы",
+    flickerHint:
+      "Примерно раз в семь минут лампа дважды моргает в разном ритме. При уменьшении движения свет остаётся ровным.",
     smoke: "Пиксельный дым",
     smokeHint:
       "Иногда снизу поднимается клуб дыма. При уменьшении движения дым скрыт.",
@@ -100,9 +107,10 @@ const strings = {
   },
 };
 const themes = Object.keys(strings.en.themes);
+const switches = ["all", "lamp", "flicker", "dust", "smoke", "tilt"];
 const readSettings = function (saved) {
   const settings = { ...DEFAULTS, boards: Object.create(null) };
-  for (const field of ["all", "lamp", "dust", "smoke", "tilt"]) {
+  for (const field of switches) {
     if (typeof saved?.[field] === "boolean") settings[field] = saved[field];
   }
   if (themes.includes(saved?.theme)) settings.theme = saved.theme;
@@ -158,6 +166,7 @@ class NoirSettings extends PluginSettingTab {
           displayFormat: (v) => v + "%",
         },
       },
+      toggle("flicker"),
       toggle("dust"),
       toggle("smoke"),
       toggle("tilt"),
@@ -206,11 +215,7 @@ class NoirSettings extends PluginSettingTab {
       this.plugin.adjustLight(clamp(Number(value) || 88, 25, 125));
       return;
     }
-    if (
-      !["all", "lamp", "dust", "smoke", "tilt"].includes(key) ||
-      typeof value !== "boolean"
-    )
-      return;
+    if (!switches.includes(key) || typeof value !== "boolean") return;
     this.plugin.settings[key] = value;
     if (key === "lamp") this.update();
     await this.plugin.update();

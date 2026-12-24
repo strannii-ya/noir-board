@@ -12,7 +12,9 @@
 }
 .nb-on .nb-set,
 .nb-on .nb-cork,
+.nb-on .nb-shadow,
 .nb-on .nb-ambient,
+.nb-on .nb-ambient::before,
 .nb-on .nb-foreground,
 .nb-on .nb-dust,
 .nb-on .nb-pins {
@@ -27,7 +29,17 @@
   width: 100%;
   height: 100%;
 }
-.nb-on .nb-ambient {
+.nb-on .nb-shadow {
+  opacity: 0;
+  background: radial-gradient(
+    ellipse 54% 92% at var(--nb-light-x) var(--nb-bulb),
+    #07070999,
+    #07070950 60%,
+    transparent
+  );
+}
+.nb-on .nb-ambient::before {
+  content: "";
   background:
     radial-gradient(
       ellipse calc(var(--nb-light-width) * 0.65)
@@ -54,6 +66,17 @@
   transition: opacity 0.15s ease;
   image-rendering: pixelated;
   filter: drop-shadow(0 -5px 12px #100f17b3);
+}
+.nb-on .nb-lamp > canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+.nb-on .nb-lamp > .nb-unlit {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
 }
 .nb-on .nb-lamp.nb-clear,
 .nb-on .nb-lamp.nb-editing {
@@ -603,7 +626,8 @@
   margin: 0;
   padding: var(--size-4-2, 8px);
 }
-.nb-on.is-screenshotting :is(.nb-foreground, .nb-lamp, .nb-ambient) {
+.nb-on.is-screenshotting
+  :is(.nb-foreground, .nb-lamp, .nb-ambient, .nb-shadow) {
   display: none;
 }
 
@@ -805,11 +829,12 @@
   image-rendering: pixelated;
   opacity: 0;
   transform-origin: 50% 100%;
-  animation: nb-smoke-rise 280s linear 1.5s infinite;
+  animation: nb-smoke-rise calc(2 * var(--nb-plume-interval)) linear 1.5s
+    infinite;
 }
 .nb-on .nb-wisp:nth-child(2) {
   height: 88%;
-  animation-delay: 141.5s;
+  animation-delay: calc(1.5s + var(--nb-plume-interval));
 }
 @keyframes nb-smoke-rise {
   0% {

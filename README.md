@@ -33,6 +33,7 @@ Open **Settings → Noir Board**. The controls are available in English and Russ
 
 - **Default board theme** applies wherever the palette is set to **Use vault default**. An explicit theme stays fixed even if it matches the current default. Amber uses warm light and faded paper. Midnight has blue glass and cool ink. Monochrome leaves red pins and thread against silver paper.
 - **Lamp light** and **Lamp brightness** adjust lighting across this vault. Paper tilt, dust and smoke also apply to all styled canvases.
+- **Lamp flicker** briefly dims the bulb and its pool of light twice. The rhythm varies each time, with 6½ to 7½ minutes between episodes while the board is visible. Turn it off for steady light. It works independently of smoke and respects your system’s reduced motion setting.
 - **Pixel smoke** adds a soft plume shortly after opening a board and roughly every 2 minutes and 20 seconds after that. **Dust motes** drift independently. With reduced motion enabled in your system, the smoke disappears and dust stays still.
 - **Tilt the paper** controls rotation. Card styles stay consistent between sessions. Changing the theme leaves the paper mix intact.
 - **Style all canvases** sets the default for this vault. Turn it off to opt in on individual boards. **Reset individual themes** returns all canvases to the vault default while preserving each board's paper mix and on/off choice. **Reset** under **All per-canvas settings** also clears shuffles and on/off overrides.

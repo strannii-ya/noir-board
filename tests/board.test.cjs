@@ -691,3 +691,191 @@ test("hidden mobile views defer all pending work until the next visible frame", 
   calls.shift()();
   assert.deepEqual(calls, ["draw", "sync"]);
 });
+
+test("flicker is a separate, persistent opt-out in both languages", async () => {
+  for (const language of [strings.ru, strings.en]) {
+    const plugin = {
+      settings: readSettings({ smoke: false }),
+      strings: language,
+      async update() {
+        this.settings = readSettings(this.settings);
+      },
+    };
+    const panel = new NoirSettings({}, plugin);
+    const option = panel
+      .getSettingDefinitions()
+      .find((item) => item.control?.key === "flicker");
+    assert.ok(option.name && option.desc);
+    assert.equal(option.control.type, "toggle");
+    assert.equal(option.control.defaultValue, true);
+    assert.equal(plugin.settings.flicker, true);
+    await panel.setControlValue("flicker", false);
+    await panel.setControlValue("flicker", "true");
+    assert.equal(plugin.settings.flicker, false);
+    assert.equal(plugin.settings.lamp, true);
+    assert.equal(plugin.settings.smoke, false);
+  }
+});
+
+function mockLightRandom(t, random = () => 0.5) {
+  t.mock.method(vm.runInNewContext("Math", sandbox), "random", random);
+}
+
+function lightFixture() {
+  let now = 0,
+    id = 0;
+  const timers = new Map();
+  const layer = () => ({
+    animate(frames, duration) {
+      return {
+        frames,
+        duration,
+        cancel() {
+          this.cancelled = true;
+        },
+      };
+    },
+  });
+  const scene = Object.assign(Object.create(Scene.prototype), {
+    settings: readSettings({ smoke: false, brightness: 67 }),
+    flickerAnimations: [],
+    flickerTimer: null,
+    flickerRemaining: null,
+    doc: { hidden: false },
+    motion: { matches: false },
+    wrap: {
+      clientWidth: 320,
+      clientHeight: 250,
+      classList: { contains: () => false },
+    },
+    unlit: layer(),
+    shadow: layer(),
+    ambient: layer(),
+    dust: layer(),
+    win: {
+      performance: { now: () => now },
+      setTimeout(run, delay) {
+        timers.set(++id, { run, at: now + delay });
+        return id;
+      },
+      clearTimeout(key) {
+        timers.delete(key);
+      },
+    },
+  });
+  scene.updateFlicker();
+  return {
+    scene,
+    timers,
+    advance(ms) {
+      const end = now + ms;
+      for (const [key, job] of timers) {
+        if (job.at > end) break;
+        now = job.at;
+        timers.delete(key);
+        job.run();
+      }
+      now = end;
+    },
+  };
+}
+
+test("the midpoint is three smoke intervals, independent of smoke and theme", (t) => {
+  mockLightRandom(t);
+  const { scene, timers, advance } = lightFixture();
+  advance(140000);
+  scene.settings.theme = "monochrome";
+  scene.updateFlicker();
+  assert.equal(timers.size, 1);
+  advance(279999);
+  assert.equal(scene.flickerAnimations.length, 0);
+  advance(1);
+  const [bulb, shadow, halo, dust] = scene.flickerAnimations;
+  assert.equal(bulb.duration, 540);
+  assert.deepEqual(bulb.frames, shadow.frames);
+  let dark = false,
+    dips = 0;
+  for (const [i, frame] of bulb.frames.entries()) {
+    if (!dark && frame.opacity > 0.9) dips++;
+    dark = frame.opacity > 0.9;
+    assert.equal(halo.frames[i].opacity + frame.opacity, 1);
+    assert.ok(dust.frames[i].opacity >= 0.24 && dust.frames[i].opacity <= 1);
+  }
+  assert.equal(dips, 2);
+  assert.equal(bulb.frames[0].opacity, 0);
+  assert.equal(bulb.frames.at(-1).opacity, 0);
+  assert.equal(scene.settings.brightness, 67);
+  assert.equal(scene.settings.lamp, true);
+  bulb.onfinish();
+  advance(419999);
+  assert.equal(scene.flickerAnimations.length, 0);
+  advance(1);
+  assert.equal(scene.flickerAnimations.length, 4);
+  assert.equal(timers.size, 1);
+});
+
+test("successive flickers vary both the delay and the two dips within bounds", (t) => {
+  let draw = 0;
+  mockLightRandom(t, () => draw);
+  const { scene, advance } = lightFixture();
+  function checkPulse(delay, times) {
+    advance(delay - 1);
+    assert.equal(scene.flickerAnimations.length, 0);
+    advance(1);
+    assert.equal(scene.flickerAnimations.length, 4);
+    for (const { frames, duration } of scene.flickerAnimations) {
+      assert.equal(duration, times.at(-1));
+      assert.deepEqual(
+        Array.from(frames, ({ offset }) => Math.round(offset * duration)),
+        times,
+      );
+    }
+    scene.flickerAnimations[0].onfinish();
+  }
+  draw = 1 - Number.EPSILON;
+  checkPulse(390000, [0, 18, 98, 122, 226, 242, 414, 450, 510, 619]);
+  draw = 0;
+  checkPulse(450000, [0, 18, 70, 94, 158, 174, 294, 330, 390, 461]);
+});
+
+test("hidden views pause the clock and never replay missed flickers", (t) => {
+  mockLightRandom(t);
+  const { scene, timers, advance } = lightFixture();
+  advance(410000);
+  scene.doc.hidden = true;
+  scene.updateFlicker();
+  assert.equal(timers.size, 0);
+  advance(970000);
+  scene.doc.hidden = false;
+  scene.wrap.clientWidth = 0;
+  scene.updateFlicker();
+  assert.equal(timers.size, 0);
+  scene.wrap.clientWidth = 320;
+  scene.updateFlicker();
+  advance(9999);
+  assert.equal(scene.flickerAnimations.length, 0);
+  advance(1);
+  assert.equal(scene.flickerAnimations.length, 4);
+});
+
+test("a light switch, opt-out, reduced motion, hiding or teardown cancels the entire pulse", (t) => {
+  mockLightRandom(t);
+  for (const stop of [
+    (scene) => (scene.settings.lamp = false),
+    (scene) => (scene.settings.flicker = false),
+    (scene) => (scene.motion.matches = true),
+    (scene) => (scene.doc.hidden = true),
+    (scene) => (scene.closed = true),
+  ]) {
+    const { scene, timers, advance } = lightFixture();
+    advance(420000);
+    const running = scene.flickerAnimations;
+    assert.equal(running.length, 4);
+    stop(scene);
+    scene.updateFlicker();
+    assert.ok(running.every((animation) => animation.cancelled));
+    scene.flicker();
+    assert.equal(scene.flickerAnimations.length, 0);
+    assert.equal(timers.size, 0);
+  }
+});
