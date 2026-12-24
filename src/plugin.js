@@ -15,6 +15,7 @@ const strings = {
     theme: "Default board theme",
     themeHint:
       "Use the palette button on a canvas to choose a different theme for it.",
+    touchThemeHint: "Tap the ceiling lamp on a canvas to choose its own theme.",
     chooseTheme: "Choose a theme for this canvas",
     inherit: "Use vault default",
     themes: { amber: "Amber", midnight: "Midnight", monochrome: "Monochrome" },
@@ -58,6 +59,8 @@ const strings = {
     theme: "Тема по умолчанию",
     themeHint:
       "Кнопка с палитрой на доске позволяет выбрать для неё отдельную тему.",
+    touchThemeHint:
+      "Чтобы выбрать тему одной доски, нажмите на лампу в левом верхнем углу.",
     chooseTheme: "Выбрать тему для этой доски",
     inherit: "Как в настройках",
     themes: { amber: "Янтарь", midnight: "Полночь", monochrome: "Монохром" },
@@ -131,7 +134,9 @@ class NoirSettings extends PluginSettingTab {
       toggle("all"),
       {
         name: t.theme,
-        desc: t.themeHint,
+        desc: isMobileView(this.containerEl?.ownerDocument)
+          ? t.touchThemeHint
+          : t.themeHint,
         control: {
           type: "dropdown",
           key: "theme",
@@ -247,15 +252,7 @@ class NoirBoard extends ObsidianPlugin {
       });
     command("toggle", (v) => this.toggle(v));
     command("light", () => this.toggleLight(), true);
-    command(
-      "shuffle",
-      (v) => {
-        const item = this.record(v.file.path);
-        item.seed = ((item.seed || 0) + 1) >>> 0;
-        void this.update();
-      },
-      true,
-    );
+    command("shuffle", (v) => this.shuffle(v), true);
     command(
       "cycle",
       (v) => {
@@ -268,12 +265,26 @@ class NoirBoard extends ObsidianPlugin {
     command("chooseTheme", (v) => this.chooseTheme(v), true);
     for (const ev of [
       "layout-change",
+      "css-change",
       "active-leaf-change",
       "file-open",
       "window-open",
       "window-close",
     ])
       this.registerEvent(ws.on(ev, () => this.queue()));
+    const doc = ws.containerEl?.ownerDocument;
+    if (doc)
+      this.registerDomEvent(doc, "visibilitychange", () => {
+        if (!this.alive || !isMobileView(doc)) return;
+        if (doc.hidden) {
+          // A phone can suspend the webview before the slider debounce runs.
+          if (this.slider !== null) {
+            window.clearTimeout(this.slider);
+            this.slider = null;
+            void this.persist();
+          }
+        } else this.refresh(true);
+      });
     const move = (oldPath, path) => {
       const map = this.settings.boards;
       let changed = false;
@@ -331,7 +342,12 @@ class NoirBoard extends ObsidianPlugin {
     }
     if (changed) return this.update();
   }
-  chooseTheme(view) {
+  shuffle(view) {
+    const item = this.record(view.file.path);
+    item.seed = ((item.seed || 0) + 1) >>> 0;
+    void this.update();
+  }
+  chooseTheme(view, withControls = false) {
     const item = this.views.get(view);
     const path = view.file?.path;
     if (!item?.scene || !path || !this.alive) return;
@@ -346,23 +362,41 @@ class NoirBoard extends ObsidianPlugin {
       item.menu = null;
       item.palette.setAttribute("aria-expanded", "false");
     });
-    const add = (theme, name) =>
-      menu.addItem((entry) =>
-        entry
-          .setTitle(name)
-          .setChecked(current === theme)
-          .onClick(() => {
-            if (
-              this.alive &&
-              view.file?.path === path &&
-              this.views.get(view) === item
-            )
-              this.setBoardTheme(path, theme);
-          }),
+    const add = (name, action, icon, checked) =>
+      menu.addItem((entry) => {
+        entry.setTitle(name);
+        if (icon) entry.setIcon(icon);
+        if (checked !== undefined) entry.setChecked(checked);
+        entry.onClick(() => {
+          if (
+            this.alive &&
+            view.file?.path === path &&
+            this.views.get(view) === item &&
+            item.scene &&
+            this.enabled(path)
+          )
+            action();
+        });
+      });
+    const addTheme = (theme, name) =>
+      add(name, () => this.setBoardTheme(path, theme), null, current === theme);
+    if (withControls) {
+      const lit = this.settings.lamp;
+      add(
+        lit ? t.lightOff : t.lightOn,
+        () => this.toggleLight(),
+        lit ? "lightbulb-off" : "lightbulb",
       );
-    add(null, t.inherit + " (" + t.themes[this.settings.theme] + ")");
-    menu.addSeparator();
-    for (const theme of themes) add(theme, t.themes[theme]);
+      menu.addSeparator();
+    }
+    addTheme(null, t.inherit + " (" + t.themes[this.settings.theme] + ")");
+    if (!withControls) menu.addSeparator();
+    for (const theme of themes) addTheme(theme, t.themes[theme]);
+    if (withControls) {
+      menu.addSeparator();
+      add(t.shuffle, () => this.shuffle(view), "shuffle");
+      add(t.disable, () => this.toggle(view), "lamp-ceiling");
+    }
     const rect = item.palette.getBoundingClientRect();
     menu.showAtPosition(
       { x: rect.left, y: rect.top, width: rect.width },
@@ -417,6 +451,7 @@ class NoirBoard extends ObsidianPlugin {
   release(view, item) {
     item.menu?.hide();
     item.button.remove();
+    item.wrap.classList.remove("nb-touch");
     this.views.delete(view);
     item.scene?.destroy();
   }
@@ -431,6 +466,7 @@ class NoirBoard extends ObsidianPlugin {
         item.canvas !== view.canvas ||
         item.surface !== view.canvas?.canvasEl ||
         item.win !== item.wrap.ownerDocument.defaultView ||
+        item.mobile !== isMobileView(item.wrap.ownerDocument) ||
         !item.wrap.contains(item.button) ||
         !view.file
       )
@@ -455,34 +491,56 @@ class NoirBoard extends ObsidianPlugin {
     if (!w || !path || !c.nodes?.values || !c.canvasEl) return;
     let item = this.views.get(view);
     if (!item) {
-      const panel = w.querySelector(":scope > .canvas-controls");
+      // On phones the native control strip may be missing or already full.
+      const mobile = isMobileView(w.ownerDocument);
+      const panel = mobile ? w : w.querySelector(":scope > .canvas-controls");
       if (!panel) return;
       const button = w.ownerDocument.createElement("div");
-      button.className = "canvas-control-group nb-command";
+      button.className = mobile
+        ? "nb-command nb-mobile"
+        : "canvas-control-group nb-command";
       const addControl = (label, action) => {
         const el = button.appendChild(w.ownerDocument.createElement("button"));
         el.className = "canvas-control-item";
         el.type = "button";
         el.setAttribute("aria-label", label);
-        el.setAttribute("data-tooltip-position", "left");
-        el.addEventListener("pointerdown", (event) => event.stopPropagation());
+        if (!mobile) el.setAttribute("data-tooltip-position", "left");
+        const stop = (event) => event.stopPropagation();
+        el.addEventListener("pointerdown", stop);
+        if (mobile) {
+          el.addEventListener("touchstart", stop, { passive: true });
+          el.addEventListener("mousedown", stop);
+          el.addEventListener("dblclick", stop);
+        }
         el.addEventListener("click", (event) => {
           event.stopPropagation();
-          action();
+          if (
+            this.alive &&
+            this.views.get(view) === item &&
+            view.file?.path === item.path
+          )
+            action();
         });
         return el;
       };
-      const control = addControl(this.strings.button, () => this.toggle(view));
+      const control = addControl(this.strings.button, () => {
+        if (mobile && item.scene) this.chooseTheme(view, true);
+        else this.toggle(view);
+      });
       setIcon(control, "lamp-ceiling");
-      const light = addControl(this.strings.lamp, () => this.toggleLight());
-      const palette = addControl(this.strings.chooseTheme, () =>
-        this.chooseTheme(view),
-      );
-      setIcon(palette, "palette");
+      const light = mobile
+        ? null
+        : addControl(this.strings.lamp, () => this.toggleLight());
+      const palette = mobile
+        ? control
+        : addControl(this.strings.chooseTheme, () => this.chooseTheme(view));
+      if (!mobile) setIcon(palette, "palette");
       palette.setAttribute("aria-haspopup", "menu");
       palette.setAttribute("aria-expanded", "false");
       panel.prepend(button);
+      w.classList.toggle("nb-touch", mobile);
       item = {
+        mobile,
         wrap: w,
         button,
         control,
@@ -497,17 +555,30 @@ class NoirBoard extends ObsidianPlugin {
     }
     const on = this.enabled(path),
       seed = this.settings.boards[path]?.seed || 0;
-    item.control.title = on ? this.strings.disable : this.strings.enable;
-    item.control.setAttribute("aria-pressed", String(on));
     const theme = this.themeFor(path);
     if (!on || item.path !== path) item.menu?.hide();
-    item.palette.hidden = !on;
-    item.palette.title =
-      this.strings.chooseTheme + " · " + this.strings.themes[theme];
-    item.palette.setAttribute("aria-label", item.palette.title);
-    item.light.hidden = !on;
+    if (item.mobile) {
+      item.control.setAttribute(
+        "aria-label",
+        on
+          ? this.strings.button + " · " + this.strings.themes[theme]
+          : this.strings.enable,
+      );
+      item.control.setAttribute("aria-haspopup", on ? "menu" : "false");
+      if (!on) item.control.removeAttribute("aria-expanded");
+      else if (!item.menu) item.control.setAttribute("aria-expanded", "false");
+    } else {
+      item.control.title = on ? this.strings.disable : this.strings.enable;
+      item.control.setAttribute("aria-pressed", String(on));
+      item.palette.hidden = !on;
+      item.palette.title =
+        this.strings.chooseTheme + " · " + this.strings.themes[theme];
+      item.palette.setAttribute("aria-label", item.palette.title);
+      item.light.hidden = !on;
+    }
     if (
       on &&
+      item.light &&
       item.light.getAttribute("aria-pressed") !== String(this.settings.lamp)
     ) {
       const lit = this.settings.lamp;

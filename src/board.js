@@ -104,6 +104,9 @@ class Scene {
     this.surface = canvas.canvasEl || this.wrap.querySelector(".canvas");
     this.doc = this.wrap.ownerDocument;
     this.win = this.doc.defaultView;
+    this.mobile = isMobileView(this.doc);
+    this.cssPaths = !!this.win.CSS?.supports?.("d", 'path("M0 0 L1 1")');
+    this.resizeTimer = null;
     this.papers = new Map();
     this.wires = new Map();
     this.links = new Map();
@@ -129,7 +132,7 @@ class Scene {
     this.lamp = make(this.foreground, "canvas", "nb-lamp");
     // Keep the text accessible if a card is later panned underneath the fixture.
     this.pointer = (event) => {
-      if (!this.lampWidth) return;
+      if (!this.lampWidth || event.pointerType === "touch") return;
       const rect = this.wrap.getBoundingClientRect();
       const near =
         Math.abs(
@@ -180,9 +183,38 @@ class Scene {
         "marker-end",
       ],
     });
-    this.resize = new this.win.ResizeObserver(() => this.schedule(true));
+    if (this.mobile) {
+      this.visibility = () => {
+        if (!this.doc.hidden) this.schedule(true);
+      };
+      this.doc.addEventListener("visibilitychange", this.visibility);
+      this.motion = this.win.matchMedia?.("(prefers-reduced-motion: reduce)");
+      this.onMotionChange = () => this.updateSmoke();
+      this.motion?.addEventListener?.("change", this.onMotionChange);
+    }
+    this.resize = new this.win.ResizeObserver(() => this.onResize());
     this.resize.observe(this.wrap);
     this.apply(settings, seed);
+  }
+  onResize() {
+    if (this.closed) return;
+    if (!this.mobile || !this.lastSize) {
+      this.schedule(true);
+      return;
+    }
+    // The soft keyboard and screen rotation can cause a resize every frame.
+    // Stretch the existing texture until the viewport settles.
+    if (this.resizeTimer !== null) {
+      this.win.clearTimeout(this.resizeTimer);
+      this.resizeTimer = null;
+    }
+    const w = this.wrap.clientWidth,
+      h = this.wrap.clientHeight;
+    if (!w || !h || this.lastSize === w + "x" + h) return;
+    this.resizeTimer = this.win.setTimeout(() => {
+      this.resizeTimer = null;
+      this.schedule(true);
+    }, 120);
   }
   apply(settings, seed) {
     if (this.closed) return;
@@ -194,16 +226,19 @@ class Scene {
     this.wrap.classList.toggle("nb-darkroom", !settings.lamp);
     this.wrap.classList.toggle("nb-static", !settings.dust);
     setVar(this.wrap, "--nb-bright", String(settings.brightness / 100));
-    if (this.smokeEnabled !== settings.smoke) {
-      this.smokeEnabled = settings.smoke;
-      this.smoke.replaceChildren();
-      if (settings.smoke) {
-        for (let i = 0; i < 2; i++)
-          drawSmoke(make(this.smoke, "canvas", "nb-wisp"), i);
-      }
-    }
+    this.updateSmoke();
     if (paperChanged) this.sync();
     this.draw();
+  }
+  updateSmoke() {
+    if (this.closed) return;
+    const enabled = this.settings.smoke && !this.motion?.matches;
+    if (this.smokeEnabled === enabled) return;
+    this.smokeEnabled = enabled;
+    this.smoke.replaceChildren();
+    if (enabled)
+      for (let i = 0; i < 2; i++)
+        drawSmoke(make(this.smoke, "canvas", "nb-wisp"), i);
   }
   changed(changes) {
     if (this.closed || this.full) return;
@@ -273,7 +308,7 @@ class Scene {
   schedule(draw = false, movesOnly = false) {
     this.redraw = this.redraw || draw;
     this.full = this.full || !movesOnly;
-    if (this.closed || this.frame) return;
+    if (this.closed || this.frame || (this.mobile && this.doc.hidden)) return;
     // Obsidian may keep a window in the background with requestAnimationFrame paused.
     this.background = this.doc.hidden;
     const run = () => {
@@ -341,7 +376,9 @@ class Scene {
       this.lampWidth = Math.max(
         1,
         Math.round(
-          clamp(Math.min(w * 0.22, h * 0.37), Math.min(w * 0.38, 128), 316),
+          this.mobile
+            ? Math.min(w * 0.3, h * 0.31, 192)
+            : clamp(Math.min(w * 0.22, h * 0.37), Math.min(w * 0.38, 128), 316),
         ),
       );
       this.lampX = this.findLight(w, h, this.lampWidth);
@@ -380,15 +417,22 @@ class Scene {
     this.dust.replaceChildren();
     if (!this.settings.dust) return;
     const rand = randomStream(1583);
-    const count = Math.floor(clamp((w * h) / 11200, 26, 176));
-    for (let i = 0; i < 8; i++) {
+    const layers = this.mobile ? 4 : 8;
+    const count = Math.floor(
+      this.mobile
+        ? clamp((w * h) / 15000, 16, 52)
+        : clamp((w * h) / 11200, 26, 176),
+    );
+    for (let i = 0; i < layers; i++) {
       const layer = make(this.dust, "i", "nb-motes");
+      const inBeam = i < layers * 0.75;
       const dots = [];
-      for (let j = i; j < count; j += 8) {
+      for (let j = i; j < count; j += layers) {
         const y = 0.07 + rand() * 0.9;
-        const x =
-          i < 6 ? this.lampX / w + (rand() - 0.5) * (0.19 + y * 0.92) : rand();
-        const level = (0.41 + rand() * 0.59) * (i < 6 ? 1 : 0.69);
+        const x = inBeam
+          ? this.lampX / w + (rand() - 0.5) * (0.19 + y * 0.92)
+          : rand();
+        const level = (0.41 + rand() * 0.59) * (inBeam ? 1 : 0.69);
         dots.push(
           Math.round(x * w) +
             "px " +
@@ -436,10 +480,13 @@ class Scene {
     this.moves.clear();
   }
   checkFocus() {
+    // Touch users cannot hover to see a selected card behind the fixture.
+    const selection = this.mobile ? ", .canvas-node.is-selected" : "";
     this.lamp.classList.toggle(
       "nb-editing",
       !!this.surface.querySelector(
-        '.canvas-node.is-editing, .canvas-node.is-focused, .canvas-node:focus-within, .canvas-path-label.is-editing, .canvas-group-label[contenteditable="true"]',
+        '.canvas-node.is-editing, .canvas-node.is-focused, .canvas-node:focus-within, .canvas-path-label.is-editing, .canvas-group-label[contenteditable="true"]' +
+          selection,
       ),
     );
   }
@@ -588,8 +635,9 @@ class Scene {
       angle = Math.atan2(dy, dx);
     const [left, right, start, end] = wire.parts;
     const reverse = dx * ux + dy * uy < -0.01 || dx * vx + dy * vy > 0.01;
-    // On short links keep the native head visible instead of losing direction.
-    const straight = d > 48 && !reverse && e.from.node !== e.to.node;
+    // Without CSS path geometry keep the native hit target, label and arrowheads.
+    const straight =
+      this.cssPaths && d > 48 && !reverse && e.from.node !== e.to.node;
     const hasStart = e.from.end === "arrow",
       hasEnd = (e.to.end ?? "arrow") === "arrow";
     const colored =
@@ -687,6 +735,10 @@ class Scene {
     this.closed = true;
     this.observer?.disconnect();
     this.resize?.disconnect();
+    if (this.resizeTimer !== null) this.win.clearTimeout(this.resizeTimer);
+    if (this.visibility)
+      this.doc.removeEventListener("visibilitychange", this.visibility);
+    this.motion?.removeEventListener?.("change", this.onMotionChange);
     if (this.focus) {
       this.surface.removeEventListener("focusin", this.focus);
       this.surface.removeEventListener("focusout", this.focus);

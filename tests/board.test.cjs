@@ -7,17 +7,23 @@ const test = require("node:test");
 const vm = require("node:vm");
 
 // Exercise the shipped code without opening a vault or exposing Node APIs to it.
+const platform = { isMobile: false, isMobileApp: false };
 const sandbox = {
   module: { exports: {} },
   require(name) {
     assert.equal(name, "obsidian");
     return {
+      Platform: platform,
       Menu: class {
         entries = [];
         addItem(configure) {
           const entry = {
             setTitle(title) {
               this.title = title;
+              return this;
+            },
+            setIcon(name) {
+              this.icon = name;
               return this;
             },
             setChecked(value) {
@@ -60,6 +66,7 @@ const sandbox = {
 const source = readFileSync(join(__dirname, "..", "main.js"), "utf8");
 const {
   Scene,
+  isMobileView,
   hashCode,
   point,
   paintBoard,
@@ -69,7 +76,7 @@ const {
   strings,
 } = vm.runInNewContext(
   source +
-    "\n;({ Scene, hashCode, point, paintBoard, drawSmoke, readSettings, NoirSettings, strings })",
+    "\n;({ Scene, isMobileView, hashCode, point, paintBoard, drawSmoke, readSettings, NoirSettings, strings })",
   sandbox,
   { filename: "main.js" },
 );
@@ -543,4 +550,144 @@ test("the palette pins a theme, follows the default and ignores stale menu click
   assert.equal(plugin.themeFor(path), "midnight");
   assert.equal(plugin.themeFor(view.file.path), "midnight");
   await plugin.pending;
+});
+
+test("the release is installable on mobile and needs only the host API", () => {
+  const manifest = JSON.parse(
+    readFileSync(join(__dirname, "..", "manifest.json"), "utf8"),
+  );
+  assert.equal(manifest.isDesktopOnly, false);
+  assert.doesNotMatch(source, /\b(?:process|Buffer|__dirname|__filename)\b/);
+  assert.deepEqual(
+    [...source.matchAll(/\brequire\(["']([^"']+)["']\)/g)].map((m) => m[1]),
+    ["obsidian"],
+  );
+});
+
+test("mobile controls follow the host UI, including emulation", () => {
+  const doc = {
+    body: { classList: { contains: (key) => key === "is-mobile" } },
+  };
+  assert.equal(isMobileView(doc), true);
+  assert.equal(isMobileView({}), false);
+  try {
+    platform.isMobile = true;
+    assert.equal(isMobileView({}), true);
+    const panel = new NoirSettings(
+      {},
+      { strings: strings.ru, settings: readSettings({}) },
+    );
+    assert.equal(
+      panel.getSettingDefinitions().find((d) => d.control?.key === "theme")
+        .desc,
+      strings.ru.touchThemeHint,
+    );
+    platform.isMobile = false;
+    platform.isMobileApp = true;
+    assert.equal(isMobileView({}), true);
+  } finally {
+    platform.isMobile = platform.isMobileApp = false;
+  }
+  assert.equal(isMobileView({}), false);
+});
+
+test("the mobile lamp menu keeps board choices separate from global light", async () => {
+  const path = "Phone.canvas";
+  const { plugin, view, persisted } = await loadBoardPlugin(
+    { boards: { "Other.canvas": { theme: "amber" } }, theme: "midnight" },
+    path,
+  );
+  const item = {
+    scene: {},
+    palette: {
+      setAttribute() {},
+      ownerDocument: {},
+      getBoundingClientRect: () => ({ left: 12, top: 8, width: 46 }),
+    },
+  };
+  plugin.views.set(view, item);
+  plugin.refresh = () => {};
+  const choose = (title) => {
+    plugin.chooseTheme(view, true);
+    const menu = item.menu;
+    const entry = menu.entries.find((e) => e.title === title);
+    assert.ok(entry, title);
+    menu.hide();
+    entry.select();
+  };
+  choose("Monochrome");
+  choose("Shuffle paper styles");
+  choose("Turn off the light on all boards");
+  let saved = await persisted();
+  assert.equal(saved.lamp, false);
+  assert.equal(saved.theme, "midnight");
+  assert.deepEqual(saved.boards[path], { theme: "monochrome", seed: 1 });
+  assert.deepEqual(saved.boards["Other.canvas"], { theme: "amber" });
+  choose("Use vault default (Midnight)");
+  choose("Return to standard Canvas");
+  saved = await persisted();
+  assert.deepEqual(saved.boards[path], { seed: 1, enabled: false });
+  assert.equal(plugin.themeFor(path), "midnight");
+});
+
+test("mobile keyboard resizes produce one redraw once the screen settles", () => {
+  const jobs = new Map(),
+    redraw = [];
+  let id = 0;
+  const scene = Object.assign(Object.create(Scene.prototype), {
+    mobile: true,
+    lastSize: "390x840",
+    resizeTimer: null,
+    win: {
+      setTimeout(fn) {
+        jobs.set(++id, fn);
+        return id;
+      },
+      clearTimeout(key) {
+        jobs.delete(key);
+      },
+    },
+    wrap: { clientWidth: 390, clientHeight: 840 },
+    schedule(draw) {
+      redraw.push(draw);
+    },
+  });
+  for (const height of [770, 603, 472, 420]) {
+    scene.wrap.clientHeight = height;
+    scene.onResize();
+  }
+  assert.equal(jobs.size, 1);
+  assert.equal(redraw.length, 0);
+  [...jobs.values()][0]();
+  assert.deepEqual(redraw, [true]);
+  assert.equal(scene.resizeTimer, null);
+  jobs.clear();
+  scene.wrap.clientHeight = 510;
+  scene.onResize();
+  scene.wrap.clientHeight = 840;
+  scene.onResize();
+  assert.equal(jobs.size, 0);
+});
+
+test("hidden mobile views defer all pending work until the next visible frame", () => {
+  const calls = [];
+  const scene = Object.assign(Object.create(Scene.prototype), {
+    mobile: true,
+    doc: { hidden: true },
+    win: { requestAnimationFrame: (fn) => calls.push(fn) },
+    draw() {
+      calls.push("draw");
+    },
+    sync() {
+      calls.push("sync");
+    },
+  });
+  scene.schedule(true);
+  scene.schedule();
+  assert.equal(calls.length, 0);
+  scene.doc.hidden = false;
+  scene.schedule(false, true);
+  assert.equal(calls.length, 1);
+  calls.shift()();
+  assert.deepEqual(calls, ["draw", "sync"]);
 });

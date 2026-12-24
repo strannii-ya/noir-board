@@ -1,14 +1,23 @@
 "use strict";
-// Noir Board • desktop plugin. No remote assets, no modifications to Canvas files.
+// Noir Board • No remote assets, no modifications to Canvas files.
 const {
   Plugin: ObsidianPlugin,
   PluginSettingTab,
   setIcon,
   Notice,
   Menu,
+  Platform,
   FileView,
   getLanguage,
 } = require("obsidian");
+
+// Include Obsidian's mobile emulation as well as native phones and tablets.
+const isMobileView = (doc) =>
+  !!(
+    Platform?.isMobile ||
+    Platform?.isMobileApp ||
+    doc?.body?.classList.contains("is-mobile")
+  );
 
 const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
 const randomStream = function (s) {

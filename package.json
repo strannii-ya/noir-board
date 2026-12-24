@@ -1,6 +1,6 @@
 {
   "name": "noir-board",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "license": "MIT",
   "description": "A pixel art detective board for Obsidian Canvas.",

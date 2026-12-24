@@ -844,3 +844,64 @@
     animation: none;
   }
 }
+
+/* A single touch target outside the native zoom and editing controls. */
+.canvas-wrapper.nb-touch > .nb-command.nb-mobile {
+  position: absolute;
+  z-index: var(--layer-cover, 10);
+  top: max(8px, env(safe-area-inset-top, 0px));
+  left: max(12px, env(safe-area-inset-left, 0px));
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--background-primary, #282127);
+  box-shadow: var(--input-shadow, 0 2px 6px #0005);
+}
+.canvas-wrapper.nb-on > .nb-command.nb-mobile {
+  background: var(--nb-panel, #282127);
+  box-shadow:
+    inset 0 1px 0 #ffffff26,
+    0 2px 0 #150d16ab,
+    1px 4px 8px #170f1859;
+}
+.canvas-wrapper .nb-command.nb-mobile > button.canvas-control-item {
+  --icon-size: 23px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 46px;
+  height: 46px;
+  border: none;
+  background: transparent;
+  color: var(--text-normal, #ebc58b);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.canvas-wrapper.nb-on .nb-command.nb-mobile > button.canvas-control-item {
+  color: var(--nb-active, #ffd06d);
+}
+.canvas-wrapper.nb-on
+  .nb-command.nb-mobile
+  > button.canvas-control-item:is(:active, [aria-expanded="true"]) {
+  background: var(--nb-pressed, #614032);
+}
+.canvas-wrapper:is(.is-screenshotting, .presentation-mode)
+  > .nb-command.nb-mobile {
+  display: none;
+}
+.nb-on.nb-touch .nb-smoke {
+  width: min(44%, 190px);
+  height: min(52%, 76vw, 360px);
+}
+.nb-on.nb-touch .canvas-edges g[data-nb-wire] > .canvas-display-path,
+.nb-on.nb-touch .nb-tack::before {
+  filter: none;
+}
+.nb-on.nb-touch .nb-foreground,
+.nb-on.nb-touch .nb-foreground *,
+.nb-on.nb-touch .nb-set,
+.nb-on.nb-touch .nb-set * {
+  pointer-events: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}

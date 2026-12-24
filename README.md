@@ -8,11 +8,22 @@ Turn an Obsidian Canvas into a pixel art detective board. Your cards stay where 
 
 ## First case
 
-1. Enable the **Canvas** core plugin and **Noir Board** on desktop.
-2. Open a canvas. Select the **ceiling lamp** in the Canvas controls to switch this board between Noir Board and the standard view.
-3. Select the **light bulb** to turn the light off or back on across the vault. The fixture stays in place. The paper and photos dim with the room. Select a card for full brightness. Your brightness setting is remembered.
-4. Select the **palette** to choose a theme just for the current canvas. Pick **Amber** on one canvas and **Monochrome** on another. Both choices survive a restart and follow renames made in Obsidian.
-5. Drag a card to move its threads. Select a card to straighten it or double-click to edit as usual.
+Enable the **Canvas** core plugin and **Noir Board**, then open a canvas.
+
+### Phones and tablets
+
+Tap the **ceiling lamp** in the upper left to open the board menu. Pick **Amber**, **Midnight** or **Monochrome** to pin that palette to this canvas. **Use vault default** lets the canvas follow your global theme again.
+
+The same menu lets you turn the light on or off across the vault, shuffle the papers on this board or **Return to standard Canvas**. Tap the ceiling lamp again to bring the board back. Selecting a card fades the hanging lamp so you can read underneath it. Pan, pinch and edit with the usual Canvas gestures.
+
+### Desktop
+
+1. Select the **ceiling lamp** in the Canvas controls to switch this board between Noir Board and the standard view.
+2. Select the **light bulb** to turn the light off or back on across the vault. The fixture stays in place. The paper and photos dim with the room. Select a card for full brightness. Your brightness setting is remembered.
+3. Select the **palette** to choose a theme just for the current canvas. Pick **Amber** on one canvas and **Monochrome** on another. Both choices survive a restart and follow renames made in Obsidian.
+4. Drag a card to move its threads. Select a card to straighten it or double-click to edit as usual.
+
+### Sample board
 
 To try the sample, copy the whole [Noir Board - Case 17](./demo/Noir%20Board%20-%20Case%2017) folder into the root of your vault, keeping its name. Open **Case 17.canvas** and zoom to fit. The two illustrations are local files in that folder.
 
@@ -32,9 +43,11 @@ Open **Settings → Noir Board**. The controls are available in English and Russ
 
 With a canvas active, open the command palette and search for **Noir Board**. You can toggle the detective board for this canvas, shuffle its paper styles, choose or cycle the theme for this canvas, or toggle the lamp. Only the appearance toggle is available when styling is off.
 
-## Manual installation
+## Installation
 
-Requires **Obsidian desktop 1.15.1 or later**. Tested on macOS with 1.15.1.
+Requires **Obsidian 1.15.1 or later**. On a phone or tablet, the easiest way to install is to search for **Noir Board** in **Settings → Community plugins → Browse**. Choose **Install**, then **Enable**. For an existing installation, check for updates to community plugins.
+
+For manual installation where you have access to the vault's configuration folder, follow these steps.
 
 1. Download `main.js`, `styles.css` and `manifest.json` from the [latest release](https://github.com/strannii-ya/noir-board/releases/latest).
 2. In your vault's configuration folder, create `plugins/noir-board/` and put those three files directly inside. The default path is `.obsidian/plugins/noir-board/`.
@@ -48,7 +61,9 @@ Noir Board is free and works offline. It has no telemetry, ads, account requirem
 
 The only plugin data saved is your preferences, including relative paths of canvases with overrides and shuffle seeds, in the plugin's `data.json`. Treat that file as private if you share a vault.
 
-Canvas rendering relies on internal Obsidian elements that may change in a future release. Other themes and Canvas extensions may affect the result. Short or backward links and loops keep native routing. Recognized custom shapes and routes are left to their own renderer. Monochrome desaturates card contents, including images. Switch back to the standard view when color matters. Disabling the plugin removes its visual layers.
+Mobile support starts with **1.3.0**. We tested the mobile layout and touch interactions in Chromium and WebKit using simulated phone and tablet screens with a Canvas test fixture. We haven't tested on physical devices yet. On mobile, Noir Board uses fewer dust particles and waits for the viewport to settle after a rotation or keyboard resize.
+
+Canvas rendering relies on internal Obsidian elements that may change in a future release. Other themes and Canvas extensions may affect the result. Short or backward links and loops keep native routing. On devices without CSS support for SVG path geometry, threads follow the original Canvas curves to keep the touch targets aligned. Recognized custom shapes and routes are left to their own renderer. Monochrome desaturates card contents, including images. Switch back to the standard view when color matters. Disabling the plugin removes its visual layers.
 
 To report a problem, [open an issue](https://github.com/strannii-ya/noir-board/issues) with your Obsidian version, OS, theme and steps to reproduce it on a small example. Please keep private notes out of bug reports.
 
